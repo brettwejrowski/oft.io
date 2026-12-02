@@ -1,12 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { trpc } from "./trpc";
+import MapView from "./Map";
+import type { MapListing } from "./Map.types";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
 
 const DEBOUNCE_MS = 300;
+
+// Fallback center when there's nothing to average a region from yet -
+// matches the seed data's city (see packages/db/prisma/seed.ts).
+const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 
 // The "I'm looking for..." flagship feature (Q5/GLOSSARY): free text like
 // "dive bars with smash burgers" resolves to an intersection of those two
@@ -18,6 +24,24 @@ export default function App() {
   const [communities, setCommunities] = useState<Communities>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const mapListings: MapListing[] = useMemo(
+    () =>
+      (result?.listings ?? []).map((l) => ({
+        id: l.id,
+        name: l.location.name,
+        lat: l.location.lat,
+        lng: l.location.lng,
+      })),
+    [result],
+  );
+
+  const mapCenter = useMemo(() => {
+    if (mapListings.length === 0) return DEFAULT_CENTER;
+    const lat = mapListings.reduce((sum, l) => sum + l.lat, 0) / mapListings.length;
+    const lng = mapListings.reduce((sum, l) => sum + l.lng, 0) / mapListings.length;
+    return { lat, lng };
+  }, [mapListings]);
 
   useEffect(() => {
     trpc.community.search.query({ query: "" }).then(setCommunities).catch((err) => setError(String(err)));
@@ -59,24 +83,17 @@ export default function App() {
       {error && <Text style={styles.error}>{error}</Text>}
 
       {result ? (
-        <>
+        <View style={styles.resultContainer}>
           <Text style={styles.subheading}>
             {result.op === "intersection" ? "Intersection" : "Union"} of{" "}
             {result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"}
+            {" · "}
+            {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
           </Text>
-          <FlatList
-            data={result.listings}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <View style={styles.row}>
-                <Text style={styles.name}>{item.location.name}</Text>
-                {item.location.address && <Text>{item.location.address}</Text>}
-                <Text style={styles.meta}>score: {item.score}</Text>
-              </View>
-            )}
-            ListEmptyComponent={<Text style={styles.meta}>No places match yet.</Text>}
-          />
-        </>
+          <View style={styles.mapContainer}>
+            <MapView listings={mapListings} initialRegion={mapCenter} />
+          </View>
+        </View>
       ) : (
         <>
           <Text style={styles.subheading}>Browse communities</Text>
@@ -116,6 +133,14 @@ const styles = StyleSheet.create({
     color: "#555",
     marginTop: 16,
     marginBottom: 8,
+  },
+  resultContainer: {
+    flex: 1,
+  },
+  mapContainer: {
+    flex: 1,
+    borderRadius: 8,
+    overflow: "hidden",
   },
   input: {
     borderWidth: 1,
