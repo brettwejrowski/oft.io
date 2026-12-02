@@ -2,18 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../trpc.js";
 import { listingSchema, listingWithLocationSchema, mapBoundsSchema } from "../schemas.js";
-import type { Listing, ListingWithLocation } from "../schemas.js";
-import { store } from "../store.js";
-
-function withLocation(listing: Listing): ListingWithLocation {
-  const location = store.locations.get(listing.locationId);
-  if (!location) throw new Error(`Listing ${listing.id} has no matching Location`);
-  return { ...listing, location };
-}
-
-function inBounds(lat: number, lng: number, bounds: { north: number; south: number; east: number; west: number }) {
-  return lat <= bounds.north && lat >= bounds.south && lng <= bounds.east && lng >= bounds.west;
-}
+import { prisma } from "../store.js";
+import { serializeListing, serializeLocation } from "../serialize.js";
 
 export const listingRouter = router({
   // Map-viewport query: all Listings for one Community, optionally
@@ -21,11 +11,20 @@ export const listingRouter = router({
   listByCommunity: publicProcedure
     .input(z.object({ communityId: z.string(), bounds: mapBoundsSchema.optional() }))
     .output(z.array(listingWithLocationSchema))
-    .query(({ input }) => {
-      return [...store.listings.values()]
-        .filter((l) => l.communityId === input.communityId)
-        .map(withLocation)
-        .filter((l) => !input.bounds || inBounds(l.location.lat, l.location.lng, input.bounds));
+    .query(async ({ input }) => {
+      const listings = await prisma.listing.findMany({
+        where: {
+          communityId: input.communityId,
+          ...(input.bounds && {
+            location: {
+              lat: { lte: input.bounds.north, gte: input.bounds.south },
+              lng: { lte: input.bounds.east, gte: input.bounds.west },
+            },
+          }),
+        },
+        include: { location: { include: { externalLinks: true } } },
+      });
+      return listings.map((l) => ({ ...serializeListing(l), location: serializeLocation(l.location) }));
     }),
 
   // Tags an existing Location into another Community (as opposed to
@@ -33,20 +32,15 @@ export const listingRouter = router({
   addToCommunity: protectedProcedure
     .input(z.object({ locationId: z.string(), communityId: z.string() }))
     .output(listingSchema)
-    .mutation(({ input, ctx }) => {
-      if (!store.locations.has(input.locationId)) {
+    .mutation(async ({ input, ctx }) => {
+      const location = await prisma.location.findUnique({ where: { id: input.locationId } });
+      if (!location) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Location not found" });
       }
-      const listing: Listing = {
-        id: `listing_${crypto.randomUUID()}`,
-        locationId: input.locationId,
-        communityId: input.communityId,
-        createdById: ctx.user.id,
-        score: 0,
-        createdAt: new Date().toISOString(),
-      };
-      store.listings.set(listing.id, listing);
-      return listing;
+      const listing = await prisma.listing.create({
+        data: { locationId: input.locationId, communityId: input.communityId, createdById: ctx.user.id },
+      });
+      return serializeListing(listing);
     }),
 
   // After-the-fact moderation (Q3): any Moderator of the Listing's
@@ -54,13 +48,15 @@ export const listingRouter = router({
   remove: protectedProcedure
     .input(z.object({ listingId: z.string() }))
     .output(z.void())
-    .mutation(({ input, ctx }) => {
-      const listing = store.listings.get(input.listingId);
+    .mutation(async ({ input, ctx }) => {
+      const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
       if (!listing) throw new TRPCError({ code: "NOT_FOUND" });
-      const mods = store.moderators.get(listing.communityId);
-      if (!mods?.has(ctx.user.id)) {
+      const isModerator = await prisma.moderator.findUnique({
+        where: { userId_communityId: { userId: ctx.user.id, communityId: listing.communityId } },
+      });
+      if (!isModerator) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Not a moderator of this community" });
       }
-      store.listings.delete(input.listingId);
+      await prisma.listing.delete({ where: { id: input.listingId } });
     }),
 });

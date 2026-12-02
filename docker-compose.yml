@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: oft
+      POSTGRES_PASSWORD: oft
+      POSTGRES_DB: oft
+    ports:
+      - "5433:5432"
+    volumes:
+      - oft_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  oft_postgres_data:

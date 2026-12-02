@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../trpc.js";
 import { voteValueSchema } from "../schemas.js";
-import { store } from "../store.js";
+import { prisma } from "../store.js";
 
 export const voteRouter = router({
   // One Vote per (User, Listing); value: 0 clears a previous vote.
@@ -12,18 +12,25 @@ export const voteRouter = router({
   cast: protectedProcedure
     .input(z.object({ listingId: z.string(), value: voteValueSchema }))
     .output(z.void())
-    .mutation(({ input, ctx }) => {
-      const listing = store.listings.get(input.listingId);
+    .mutation(async ({ input, ctx }) => {
+      const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
       if (!listing) throw new TRPCError({ code: "NOT_FOUND" });
 
-      const key = `${input.listingId}:${ctx.user.id}`;
-      const previous = store.votes.get(key) ?? 0;
-      listing.score += input.value - previous;
+      const existing = await prisma.vote.findUnique({
+        where: { listingId_userId: { listingId: input.listingId, userId: ctx.user.id } },
+      });
+      const previous = existing?.value ?? 0;
+      const delta = input.value - previous;
 
-      if (input.value === 0) {
-        store.votes.delete(key);
-      } else {
-        store.votes.set(key, input.value);
-      }
+      await prisma.$transaction([
+        input.value === 0
+          ? prisma.vote.deleteMany({ where: { listingId: input.listingId, userId: ctx.user.id } })
+          : prisma.vote.upsert({
+              where: { listingId_userId: { listingId: input.listingId, userId: ctx.user.id } },
+              update: { value: input.value },
+              create: { listingId: input.listingId, userId: ctx.user.id, value: input.value },
+            }),
+        prisma.listing.update({ where: { id: input.listingId }, data: { score: { increment: delta } } }),
+      ]);
     }),
 });

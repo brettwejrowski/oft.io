@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../trpc.js";
-import { locationSchema } from "../schemas.js";
-import { listingSchema } from "../schemas.js";
-import { locationByPlaceId, store } from "../store.js";
+import { locationSchema, listingSchema } from "../schemas.js";
+import { prisma } from "../store.js";
+import { serializeLocation, serializeListing } from "../serialize.js";
 
 const placeSuggestionSchema = z.object({
   placeId: z.string(),
@@ -15,17 +15,19 @@ const placeSuggestionSchema = z.object({
 export const locationRouter = router({
   // ADR-0002: backed by Google Places Autocomplete in the real
   // implementation; the returned placeId is the dedup key used by
-  // create() below. Stubbed here against seeded Locations so the shape
-  // (and the dedup contract) is correct before the real integration lands.
+  // create() below. Stubbed here against persisted Locations so the
+  // shape (and the dedup contract) is correct before the real
+  // integration lands.
   search: publicProcedure
     .input(z.object({ query: z.string(), lat: z.number().optional(), lng: z.number().optional() }))
     .output(z.array(placeSuggestionSchema))
-    .query(({ input }) => {
-      const q = input.query.trim().toLowerCase();
+    .query(async ({ input }) => {
+      const q = input.query.trim();
       if (!q) return [];
-      return [...store.locations.values()]
-        .filter((l) => l.name.toLowerCase().includes(q))
-        .map((l) => ({ placeId: l.placeId, name: l.name, address: l.address, lat: l.lat, lng: l.lng }));
+      const locations = await prisma.location.findMany({
+        where: { name: { contains: q, mode: "insensitive" } },
+      });
+      return locations.map((l) => ({ placeId: l.placeId, name: l.name, address: l.address, lat: l.lat, lng: l.lng }));
     }),
 
   // "Save this spot": dedupes on placeId (Q8/ADR-0001). If the place
@@ -43,35 +45,30 @@ export const locationRouter = router({
       }),
     )
     .output(z.object({ location: locationSchema, listings: z.array(listingSchema) }))
-    .mutation(({ input, ctx }) => {
-      let location = locationByPlaceId(input.placeId);
-      if (!location) {
-        location = {
-          id: `location_${crypto.randomUUID()}`,
+    .mutation(async ({ input, ctx }) => {
+      const location = await prisma.location.upsert({
+        where: { placeId: input.placeId },
+        update: {},
+        create: {
           placeId: input.placeId,
           name: input.name,
           address: input.address,
           lat: input.lat,
           lng: input.lng,
-          externalLinks: [],
-          createdAt: new Date().toISOString(),
-        };
-        store.locations.set(location.id, location);
-      }
-
-      const listings = input.communityIds.map((communityId) => {
-        const listing = {
-          id: `listing_${crypto.randomUUID()}`,
-          locationId: location!.id,
-          communityId,
-          createdById: ctx.user.id,
-          score: 0,
-          createdAt: new Date().toISOString(),
-        };
-        store.listings.set(listing.id, listing);
-        return listing;
+        },
+        include: { externalLinks: true },
       });
 
-      return { location, listings };
+      const listings = await Promise.all(
+        input.communityIds.map((communityId) =>
+          prisma.listing.upsert({
+            where: { locationId_communityId: { locationId: location.id, communityId } },
+            update: {},
+            create: { locationId: location.id, communityId, createdById: ctx.user.id },
+          }),
+        ),
+      );
+
+      return { location: serializeLocation(location), listings: listings.map(serializeListing) };
     }),
 });
