@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PublicUser } from "@oft/api";
-import { trpc } from "./trpc";
-import MapView from "./Map";
-import type { MapListing } from "./Map.types";
-import AuthButton from "./AuthButton";
-import SaveSpotFlow from "./SaveSpotFlow";
-import ListingDetail from "./ListingDetail";
+import { trpc } from "../trpc";
+import MapView from "../Map";
+import type { MapListing } from "../Map.types";
+import AuthButton from "../AuthButton";
+import SaveSpotFlow from "../SaveSpotFlow";
+import ListingDetail from "../ListingDetail";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
@@ -22,8 +23,9 @@ const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 // The "I'm looking for..." flagship feature (Q5/GLOSSARY): free text like
 // "dive bars with smash burgers" resolves to an intersection of those two
 // Communities' Listings; "x or y" resolves to a union. Below the search
-// box, an empty query falls back to browsing all Communities.
-export default function App() {
+// box, an empty query falls back to browsing all Communities - tapping
+// one navigates to its own URL at /[slug] (app/[slug].tsx).
+export default function Home() {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [communities, setCommunities] = useState<Communities>([]);
@@ -89,50 +91,50 @@ export default function App() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.heading}>oft.io</Text>
-        <AuthButton user={user} onAuthChange={setUser} />
-      </View>
-      <TextInput
-        style={styles.input}
-        placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-        value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <SaveSpotFlow user={user} communities={communities} onSaved={() => runSearch(query)} />
-
-      {loading && <ActivityIndicator style={styles.spinner} />}
-      {error && <Text style={styles.error}>{error}</Text>}
-
-      {result ? (
-        <View style={styles.resultContainer}>
-          <Text style={styles.subheading}>
-            {result.op === "intersection" ? "Intersection" : "Union"} of{" "}
-            {result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"}
-            {" · "}
-            {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
-          </Text>
-          <View style={styles.mapContainer}>
-            <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
-          </View>
-        </View>
-      ) : (
-        <>
-          <Text style={styles.subheading}>Browse communities</Text>
+      <View style={StyleSheet.absoluteFill}>
+        {result ? (
+          <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
+        ) : (
           <FlatList
+            contentContainerStyle={styles.listContent}
             data={communities}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => (
-              <View style={styles.row}>
+              <Pressable style={styles.row} onPress={() => router.push(`/${item.slug}`)}>
                 <Text style={styles.name}>{item.name}</Text>
                 {item.description && <Text>{item.description}</Text>}
-              </View>
+              </Pressable>
             )}
           />
-        </>
-      )}
+        )}
+      </View>
+
+      <View style={styles.floatingHeader}>
+        <View style={styles.headerTopRow}>
+          <Text style={styles.heading}>oft.io</Text>
+          <AuthButton user={user} onAuthChange={setUser} />
+        </View>
+        <TextInput
+          style={styles.input}
+          placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
+          value={query}
+          onChangeText={setQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <SaveSpotFlow user={user} communities={communities} onSaved={() => runSearch(query)} />
+
+        {loading && <ActivityIndicator style={styles.spinner} />}
+        {error && <Text style={styles.error}>{error}</Text>}
+
+        <Text style={styles.subheading}>
+          {result
+            ? `${result.op === "intersection" ? "Intersection" : "Union"} of ${
+                result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"
+              } · ${mapListings.length} ${mapListings.length === 1 ? "place" : "places"}`
+            : "Browse communities"}
+        </Text>
+      </View>
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
 
@@ -141,18 +143,30 @@ export default function App() {
   );
 }
 
+const HEADER_TOP_PADDING = 56;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#fff",
-    paddingTop: 60,
-    paddingHorizontal: 16,
   },
-  header: {
+  floatingHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: HEADER_TOP_PADDING,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    backgroundColor: "rgba(255,255,255,0.96)",
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  headerTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 12,
   },
   heading: {
     fontSize: 24,
@@ -162,16 +176,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: "#555",
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  resultContainer: {
-    flex: 1,
-  },
-  mapContainer: {
-    flex: 1,
-    borderRadius: 8,
-    overflow: "hidden",
+    marginTop: 8,
   },
   input: {
     borderWidth: 1,
@@ -184,6 +189,14 @@ const styles = StyleSheet.create({
   spinner: {
     marginTop: 12,
   },
+  // Approximate - the floating header's real height varies (SaveSpotFlow
+  // expanding, an error message appearing). Good enough for a first pass;
+  // measuring the header via onLayout would be the fix if this starts
+  // visibly clipping list content.
+  listContent: {
+    paddingTop: HEADER_TOP_PADDING + 170,
+    paddingHorizontal: 16,
+  },
   row: {
     paddingVertical: 8,
     borderBottomWidth: 1,
@@ -191,10 +204,6 @@ const styles = StyleSheet.create({
   },
   name: {
     fontWeight: "600",
-  },
-  meta: {
-    color: "#888",
-    fontSize: 12,
   },
   error: {
     color: "red",
