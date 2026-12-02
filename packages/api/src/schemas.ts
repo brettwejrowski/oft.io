@@ -6,8 +6,19 @@ export const userSchema = z.object({
   id: z.string(),
   displayName: z.string(),
   avatarUrl: z.string().url().nullable(),
+  // The Google "sub" claim - the stable identifier used to find/create a
+  // User on login (ADR-0003). Not returned to clients; stripped by
+  // publicUserSchema below. Optional/nullable so the pre-existing seed
+  // data in store.ts (created before OAuth existed) keeps type-checking
+  // without being edited.
+  googleId: z.string().nullable().optional(),
 });
 export type User = z.infer<typeof userSchema>;
+
+// What routers/clients outside the auth module should actually see -
+// googleId is an internal lookup key, not public profile data.
+export const publicUserSchema = userSchema.omit({ googleId: true });
+export type PublicUser = z.infer<typeof publicUserSchema>;
 
 export const communitySchema = z.object({
   id: z.string(),

@@ -1,13 +1,11 @@
 import type { CreateHTTPContextOptions } from "@trpc/server/adapters/standalone";
-import { store } from "./store.js";
+import { getUserFromRequest } from "./auth.js";
 
-// Placeholder auth: reads a plain user id header instead of verifying a
-// Google OAuth session. Swap this for real session verification when
-// Google OAuth (ADR-0003) is wired up - the shape (ctx.user is a User | null)
-// is what the rest of the router depends on, not how it's populated.
+// Verifies the session cookie/Authorization header set by the /auth/*
+// endpoints (server.ts) and resolves it to a User (see auth.ts). Browsing
+// and searching never require this to succeed - ctx.user is simply null.
 export function createContext({ req }: CreateHTTPContextOptions) {
-  const userId = req.headers["x-user-id"];
-  const user = typeof userId === "string" ? store.users.get(userId) ?? null : null;
+  const user = getUserFromRequest(req);
   return { user };
 }
 
