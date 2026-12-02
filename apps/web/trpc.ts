@@ -7,5 +7,15 @@ import type { AppRouter } from "@oft/api";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 
 export const trpc = createTRPCClient<AppRouter>({
-  links: [httpBatchLink({ url: apiUrl })],
+  links: [
+    httpBatchLink({
+      url: apiUrl,
+      // Sessions are an httpOnly cookie (see packages/api/src/auth.ts) -
+      // without this, the browser never sends it cross-origin and every
+      // protectedProcedure call looks logged out even after a real login.
+      fetch(url, options) {
+        return fetch(url, { ...options, credentials: "include" });
+      },
+    }),
+  ],
 });

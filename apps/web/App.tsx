@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import type { PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import MapView from "./Map";
 import type { MapListing } from "./Map.types";
+import AuthButton from "./AuthButton";
+import SaveSpotFlow from "./SaveSpotFlow";
+import ListingDetail from "./ListingDetail";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
+type Listing = SearchResult["listings"][number];
 
 const DEBOUNCE_MS = 300;
 
@@ -24,6 +29,8 @@ export default function App() {
   const [communities, setCommunities] = useState<Communities>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
 
   const mapListings: MapListing[] = useMemo(
     () =>
@@ -45,31 +52,47 @@ export default function App() {
 
   useEffect(() => {
     trpc.community.search.query({ query: "" }).then(setCommunities).catch((err) => setError(String(err)));
+    trpc.user.me.query().then(setUser).catch(() => setUser(null));
   }, []);
 
-  useEffect(() => {
-    if (!query.trim()) {
+  // Extracted so SaveSpotFlow's onSaved can re-run the current search
+  // after adding a Listing, without duplicating the debounced effect below.
+  const runSearch = useCallback((q: string) => {
+    if (!q.trim()) {
       setResult(null);
       setError(null);
       return;
     }
     setLoading(true);
-    const timeout = setTimeout(() => {
-      trpc.search.combine
-        .query({ query })
-        .then((r) => {
-          setResult(r);
-          setError(null);
-        })
-        .catch((err) => setError(String(err)))
-        .finally(() => setLoading(false));
-    }, DEBOUNCE_MS);
+    trpc.search.combine
+      .query({ query: q })
+      .then((r) => {
+        setResult(r);
+        setError(null);
+      })
+      .catch((err) => setError(String(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => runSearch(query), DEBOUNCE_MS);
     return () => clearTimeout(timeout);
-  }, [query]);
+  }, [query, runSearch]);
+
+  const handleMarkerPress = useCallback(
+    (mapListing: MapListing) => {
+      const found = result?.listings.find((l) => l.id === mapListing.id) ?? null;
+      setSelectedListing(found);
+    },
+    [result],
+  );
 
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>oft.io</Text>
+      <View style={styles.header}>
+        <Text style={styles.heading}>oft.io</Text>
+        <AuthButton user={user} onAuthChange={setUser} />
+      </View>
       <TextInput
         style={styles.input}
         placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
@@ -78,6 +101,7 @@ export default function App() {
         autoCapitalize="none"
         autoCorrect={false}
       />
+      <SaveSpotFlow user={user} communities={communities} onSaved={() => runSearch(query)} />
 
       {loading && <ActivityIndicator style={styles.spinner} />}
       {error && <Text style={styles.error}>{error}</Text>}
@@ -91,7 +115,7 @@ export default function App() {
             {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
           </Text>
           <View style={styles.mapContainer}>
-            <MapView listings={mapListings} initialRegion={mapCenter} />
+            <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
           </View>
         </View>
       ) : (
@@ -110,6 +134,8 @@ export default function App() {
         </>
       )}
 
+      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+
       <StatusBar style="auto" />
     </View>
   );
@@ -122,10 +148,15 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingHorizontal: 16,
   },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
   heading: {
     fontSize: 24,
     fontWeight: "700",
-    marginBottom: 16,
   },
   subheading: {
     fontSize: 14,
