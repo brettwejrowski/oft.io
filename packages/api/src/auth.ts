@@ -2,7 +2,8 @@ import type { IncomingMessage } from "node:http";
 import jwt from "jsonwebtoken";
 import { parse as parseCookies, serialize as serializeCookie } from "cookie";
 import { OAuth2Client } from "google-auth-library";
-import { store } from "./store.js";
+import { prisma } from "./store.js";
+import { serializeUser } from "./serialize.js";
 import type { PublicUser, User } from "./schemas.js";
 
 // Mirrors publicUserSchema.omit({ googleId: true }) for the plain-HTTP
@@ -57,36 +58,27 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleProfil
   };
 }
 
-function findUserByGoogleId(googleId: string): User | undefined {
-  for (const user of store.users.values()) {
-    if (user.googleId === googleId) return user;
-  }
-  return undefined;
-}
-
-// Upserts a User from a verified Google profile. Writes directly to the
-// shared `store.users` Map (exported by store.ts) rather than editing
-// store.ts itself - that file is owned by the parallel Postgres-migration
-// effort; this is the same pattern store.ts's own helpers (e.g.
-// communityBySlug) already use, just defined in this module instead.
-export function upsertUserFromGoogleProfile(profile: GoogleProfile): User {
-  const existing = findUserByGoogleId(profile.googleId);
-  if (existing) return existing;
-
-  const user: User = {
-    id: `user_${crypto.randomUUID()}`,
-    displayName: profile.name,
-    avatarUrl: profile.picture,
-    googleId: profile.googleId,
-  };
-  store.users.set(user.id, user);
-  return user;
+// Upserts a User from a verified Google profile into Postgres, keyed on
+// the unique googleId column (see packages/db's add_user_google_id
+// migration).
+export async function upsertUserFromGoogleProfile(profile: GoogleProfile): Promise<User> {
+  const user = await prisma.user.upsert({
+    where: { googleId: profile.googleId },
+    update: { displayName: profile.name, avatarUrl: profile.picture },
+    create: {
+      id: `user_${crypto.randomUUID()}`,
+      googleId: profile.googleId,
+      displayName: profile.name,
+      avatarUrl: profile.picture,
+    },
+  });
+  return serializeUser(user);
 }
 
 // Dev-only escape hatch: mints a User + session without a real Google
 // token, so the existing curl-based smoke-test flow keeps working without
 // a browser. Gated off in production.
-export function devMintUser(input: { email: string; name: string }): User {
+export async function devMintUser(input: { email: string; name: string }): Promise<User> {
   if (process.env.NODE_ENV === "production") {
     throw new Error("devMintUser is disabled in production");
   }
@@ -147,10 +139,11 @@ export function buildLogoutCookie(): string {
   return serializeCookie(SESSION_COOKIE_NAME, "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
 }
 
-export function getUserFromRequest(req: IncomingMessage): User | null {
+export async function getUserFromRequest(req: IncomingMessage): Promise<User | null> {
   const token = getSessionToken(req);
   if (!token) return null;
   const userId = verifySessionToken(token);
   if (!userId) return null;
-  return store.users.get(userId) ?? null;
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  return user ? serializeUser(user) : null;
 }

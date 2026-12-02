@@ -4,11 +4,16 @@ import type {
   Location as PrismaLocation,
   Listing as PrismaListing,
   Comment as PrismaComment,
+  User as PrismaUser,
 } from "@oft/db";
-import type { Community, ExternalLink, Location, Listing, Comment } from "./schemas.js";
+import type { Community, ExternalLink, Location, Listing, Comment, User } from "./schemas.js";
 
 // Maps Prisma row shapes (Date objects, etc.) onto the zod-validated
 // contract shapes in schemas.ts (ISO date strings, etc).
+
+export function serializeUser(u: PrismaUser): User {
+  return { id: u.id, displayName: u.displayName, avatarUrl: u.avatarUrl, googleId: u.googleId };
+}
 
 export function serializeCommunity(c: PrismaCommunity): Community {
   return { id: c.id, slug: c.slug, name: c.name, description: c.description, createdAt: c.createdAt.toISOString() };

@@ -35,7 +35,7 @@ const authRoutes: Record<string, (req: http.IncomingMessage, res: http.ServerRes
     if (!body.idToken) return sendJson(res, 400, { error: "idToken is required" });
 
     const profile = await verifyGoogleIdToken(body.idToken);
-    const user = upsertUserFromGoogleProfile(profile);
+    const user = await upsertUserFromGoogleProfile(profile);
     const token = signSession(user.id);
     res.setHeader("Set-Cookie", buildSessionCookie(token));
     sendJson(res, 200, { user: publicUserFrom(user), token });
@@ -48,7 +48,7 @@ const authRoutes: Record<string, (req: http.IncomingMessage, res: http.ServerRes
     const body = (await readJsonBody(req)) as { email?: string; name?: string };
     if (!body.email || !body.name) return sendJson(res, 400, { error: "email and name are required" });
 
-    const user = devMintUser({ email: body.email, name: body.name });
+    const user = await devMintUser({ email: body.email, name: body.name });
     const token = signSession(user.id);
     res.setHeader("Set-Cookie", buildSessionCookie(token));
     sendJson(res, 200, { user: publicUserFrom(user), token });

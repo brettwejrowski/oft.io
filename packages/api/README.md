@@ -41,6 +41,4 @@ curl -s -b /tmp/oft-cookies -X POST http://localhost:4000/community.create \
   -d '{"name":"Sunset Views","description":null}'
 ```
 
-## Known gap / reconciliation needed
-
-This still runs against the in-memory store in `store.ts` (not Postgres) - a parallel effort is swapping that for real persistence. `auth.ts` only ever touches `store.users` through that module's existing public Map, never editing `store.ts` itself, so reconciling the two should just mean pointing `auth.ts`'s user lookups/upserts at the real `User` table once it exists.
+Users live in Postgres (`packages/db`) like everything else - `auth.ts` upserts/looks them up via Prisma, keyed on the unique `googleId` column.

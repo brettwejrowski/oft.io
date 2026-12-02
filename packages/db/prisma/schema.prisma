@@ -20,6 +20,9 @@ model User {
   id          String   @id
   displayName String
   avatarUrl   String?
+  // The Google "sub" claim (ADR-0003). Nullable because seed/dev users
+  // may not have signed in via Google.
+  googleId    String?  @unique
   createdAt   DateTime @default(now())
 
   listings   Listing[]
