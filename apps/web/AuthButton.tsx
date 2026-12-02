@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 
 export interface AuthButtonProps {
@@ -5,11 +7,227 @@ export interface AuthButtonProps {
   onAuthChange: (user: PublicUser | null) => void;
 }
 
-// PLACEHOLDER - built out separately. Renders in App.tsx's header row.
-// `user`/`onAuthChange` are the only contract: call onAuthChange(user)
-// after a successful login, and onAuthChange(null) after logout. App.tsx
-// owns the actual `user` state and passes it to SaveSpotFlow/ListingDetail
-// too, so this component must not keep its own separate copy of it.
-export default function AuthButton(_props: AuthButtonProps) {
-  return null;
+// Same fallback pattern as trpc.ts, duplicated locally rather than
+// imported - trpc.ts is off-limits while SaveSpotFlow.tsx/ListingDetail.tsx
+// are being built in parallel, to avoid colliding on shared files.
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
+const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+
+// Minimal ambient typing for the one Google Identity Services surface we
+// use - there's no @types package for this API (it's distinct from the
+// Maps JS API that @types/google.maps covers).
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: { credential: string }) => void;
+          }) => void;
+          renderButton: (parent: HTMLElement, options: { theme?: string; size?: string }) => void;
+        };
+      };
+    };
+  }
 }
+
+type AuthResponse = { user: PublicUser; token: string };
+
+async function postAuth(path: string, body: unknown): Promise<PublicUser> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error ?? `Request failed: ${res.status}`);
+  }
+  const data = (await res.json()) as AuthResponse;
+  return data.user;
+}
+
+let gsiScriptPromise: Promise<void> | null = null;
+function loadGoogleIdentityScript(): Promise<void> {
+  if (gsiScriptPromise) return gsiScriptPromise;
+  gsiScriptPromise = new Promise((resolve, reject) => {
+    if (typeof document === "undefined") return reject(new Error("Google Identity Services requires a DOM (web only)"));
+    if (document.getElementById("google-identity-script")) return resolve();
+    const script = document.createElement("script");
+    script.id = "google-identity-script";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Failed to load Google Identity Services"));
+    document.head.appendChild(script);
+  });
+  return gsiScriptPromise;
+}
+
+// Real "Sign in with Google" button, rendered only when
+// EXPO_PUBLIC_GOOGLE_CLIENT_ID is configured. Web only - native Google
+// Sign-In (e.g. expo-auth-session) is out of scope for now.
+function GoogleSignInButton({
+  onSignedIn,
+  onError,
+}: {
+  onSignedIn: (user: PublicUser) => void;
+  onError: (message: string) => void;
+}) {
+  // A plain RefObject<View> doesn't satisfy View's ref prop type on this
+  // RN version; a callback ref sidesteps that while still letting us reach
+  // the underlying DOM node react-native-web hands back on web.
+  const containerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || !GOOGLE_CLIENT_ID) return;
+    let cancelled = false;
+
+    loadGoogleIdentityScript()
+      .then(() => {
+        if (cancelled) return;
+        // On web, react-native-web forwards a View's ref to its underlying
+        // DOM node - this is the one place we reach past RN's abstraction
+        // to hand that node to Google's own (DOM-based) render call.
+        const node = containerRef.current;
+        if (!node || !window.google?.accounts?.id) return;
+
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => {
+            postAuth("/auth/google", { idToken: response.credential })
+              .then(onSignedIn)
+              .catch((err) => onError(String(err)));
+          },
+        });
+        window.google.accounts.id.renderButton(node, { theme: "outline", size: "medium" });
+      })
+      .catch((err) => onError(String(err)));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [onSignedIn, onError]);
+
+  return (
+    <View
+      ref={(instance) => {
+        containerRef.current = instance as unknown as HTMLElement | null;
+      }}
+    />
+  );
+}
+
+export default function AuthButton({ user, onAuthChange }: AuthButtonProps) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (user) {
+    return (
+      <View style={styles.loggedInRow}>
+        <Text style={styles.name}>{user.displayName}</Text>
+        <Pressable
+          style={styles.logoutButton}
+          onPress={() => {
+            fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" })
+              .then(() => onAuthChange(null))
+              .catch((err) => setError(String(err)));
+          }}
+        >
+          <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (GOOGLE_CLIENT_ID) {
+    return (
+      <View>
+        <GoogleSignInButton onSignedIn={onAuthChange} onError={setError} />
+        {error && <Text style={styles.error}>{error}</Text>}
+      </View>
+    );
+  }
+
+  // Dev-only fallback - no Google Client ID configured yet. Mirrors the
+  // server's own devMintUser escape hatch (disabled when NODE_ENV=production).
+  return (
+    <View style={styles.devForm}>
+      <TextInput style={styles.devInput} placeholder="name" value={name} onChangeText={setName} autoCapitalize="none" />
+      <TextInput style={styles.devInput} placeholder="email" value={email} onChangeText={setEmail} autoCapitalize="none" />
+      <Pressable
+        style={[styles.devButton, (submitting || !email.trim() || !name.trim()) && styles.devButtonDisabled]}
+        disabled={submitting || !email.trim() || !name.trim()}
+        onPress={() => {
+          setSubmitting(true);
+          setError(null);
+          postAuth("/auth/dev", { email, name })
+            .then(onAuthChange)
+            .catch((err) => setError(String(err)))
+            .finally(() => setSubmitting(false));
+        }}
+      >
+        {submitting ? <ActivityIndicator size="small" /> : <Text style={styles.devButtonText}>Dev log in</Text>}
+      </Pressable>
+      {error && <Text style={styles.error}>{error}</Text>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  loggedInRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  name: {
+    fontWeight: "600",
+  },
+  logoutButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#ccc",
+  },
+  logoutText: {
+    fontSize: 12,
+  },
+  devForm: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  devInput: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    fontSize: 13,
+    width: 100,
+  },
+  devButton: {
+    backgroundColor: "#222",
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  devButtonDisabled: {
+    opacity: 0.5,
+  },
+  devButtonText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  error: {
+    color: "red",
+    fontSize: 12,
+  },
+});
