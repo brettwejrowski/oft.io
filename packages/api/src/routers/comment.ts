@@ -2,32 +2,30 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../trpc.js";
 import { commentSchema } from "../schemas.js";
-import { store } from "../store.js";
+import { prisma } from "../store.js";
+import { serializeComment } from "../serialize.js";
 
 export const commentRouter = router({
   // Flat only (Q6) - no parentId, no threading.
   listByListing: publicProcedure
     .input(z.object({ listingId: z.string() }))
     .output(z.array(commentSchema))
-    .query(({ input }) => {
-      return [...store.comments.values()].filter((c) => c.listingId === input.listingId);
+    .query(async ({ input }) => {
+      const comments = await prisma.comment.findMany({ where: { listingId: input.listingId } });
+      return comments.map(serializeComment);
     }),
 
   create: protectedProcedure
     .input(z.object({ listingId: z.string(), body: z.string().min(1) }))
     .output(commentSchema)
-    .mutation(({ input, ctx }) => {
-      if (!store.listings.has(input.listingId)) {
+    .mutation(async ({ input, ctx }) => {
+      const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
+      if (!listing) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found" });
       }
-      const comment = {
-        id: `comment_${crypto.randomUUID()}`,
-        listingId: input.listingId,
-        userId: ctx.user.id,
-        body: input.body,
-        createdAt: new Date().toISOString(),
-      };
-      store.comments.set(comment.id, comment);
-      return comment;
+      const comment = await prisma.comment.create({
+        data: { listingId: input.listingId, userId: ctx.user.id, body: input.body },
+      });
+      return serializeComment(comment);
     }),
 });

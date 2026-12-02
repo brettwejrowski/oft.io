@@ -1,0 +1,135 @@
+// Mirrors GLOSSARY.md and the zod shapes in packages/api/src/schemas.ts.
+// Plain Postgres columns for lat/lng - PostGIS is explicitly deferred
+// (see Q16 / ADR decisions): v1 only needs bounding-box queries and rough
+// distance ranking, not real geospatial indexing.
+//
+// RelatedCommunity is intentionally not a table here: it's a computed
+// relationship (Jaccard similarity over shared Listings' Locations,
+// recomputed in a batch job), not stored state.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id
+  displayName String
+  avatarUrl   String?
+  createdAt   DateTime @default(now())
+
+  listings   Listing[]
+  votes      Vote[]
+  comments   Comment[]
+  moderators Moderator[]
+
+  @@map("users")
+}
+
+model Community {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  listings   Listing[]
+  moderators Moderator[]
+
+  @@map("communities")
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  placeId   String   @unique
+  name      String
+  address   String?
+  lat       Float
+  lng       Float
+  createdAt DateTime @default(now())
+
+  externalLinks ExternalLink[]
+  listings      Listing[]
+
+  @@map("locations")
+}
+
+model ExternalLink {
+  id         String @id @default(cuid())
+  label      String
+  url        String
+  locationId String
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("external_links")
+}
+
+// The Location<->Community membership join (see GLOSSARY.md / ADR-0001).
+// Votes and Comments attach here, not to the bare Location, so the same
+// physical place can carry a different score/comments per Community.
+model Listing {
+  id          String   @id @default(cuid())
+  locationId  String
+  communityId String
+  createdById String
+  score       Float    @default(0)
+  createdAt   DateTime @default(now())
+
+  location  Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdById], references: [id])
+
+  votes    Vote[]
+  comments Comment[]
+
+  @@unique([locationId, communityId])
+  @@map("listings")
+}
+
+// One Vote per (User, Listing). A value of 0 is never stored - casting 0
+// deletes the row (see packages/api/src/routers/vote.ts).
+model Vote {
+  id        String   @id @default(cuid())
+  listingId String
+  userId    String
+  value     Int
+  createdAt DateTime @default(now())
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([listingId, userId])
+  @@map("votes")
+}
+
+// Flat only (Q6) - no parent/threading.
+model Comment {
+  id        String   @id @default(cuid())
+  listingId String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@map("comments")
+}
+
+// Flat (User, Community) role - no geo-scoping (deferred, see GLOSSARY.md).
+model Moderator {
+  userId      String
+  communityId String
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id])
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@id([userId, communityId])
+  @@map("moderators")
+}

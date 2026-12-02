@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { publicProcedure, router } from "../trpc.js";
 import { communitySchema, listingWithLocationSchema } from "../schemas.js";
-import type { Community } from "../schemas.js";
-import { listingsForCommunity, store } from "../store.js";
+import { prisma } from "../store.js";
+import { serializeCommunity, serializeListing, serializeLocation } from "../serialize.js";
 
 // Q5: lightweight heuristic parsing, not an LLM call. "or" => union;
 // "with"/"and" (or no connector at all, a single term) => intersection.
@@ -16,13 +16,6 @@ function splitQuery(query: string): { op: "union" | "intersection"; fragments: s
   return { op: "intersection", fragments: andParts.length > 0 ? andParts : [query.trim()] };
 }
 
-function matchCommunity(fragment: string): Community | undefined {
-  const q = fragment.toLowerCase();
-  return [...store.communities.values()].find(
-    (c) => c.name.toLowerCase() === q || c.name.toLowerCase().includes(q) || q.includes(c.name.toLowerCase()),
-  );
-}
-
 export const searchRouter = router({
   combine: publicProcedure
     .input(z.object({ query: z.string(), lat: z.number().optional(), lng: z.number().optional() }))
@@ -33,37 +26,46 @@ export const searchRouter = router({
         listings: z.array(listingWithLocationSchema),
       }),
     )
-    .query(({ input }) => {
+    .query(async ({ input }) => {
       const { op, fragments } = splitQuery(input.query);
+
+      // Same two-directional fuzzy match as the original in-memory
+      // implementation (community name contains fragment, or vice
+      // versa) - a full scan is fine at v1's community-count scale.
+      const allCommunities = await prisma.community.findMany();
       const communities = fragments
-        .map(matchCommunity)
-        .filter((c): c is Community => c !== undefined);
+        .map((fragment) => {
+          const q = fragment.toLowerCase();
+          return allCommunities.find(
+            (c) => c.name.toLowerCase() === q || c.name.toLowerCase().includes(q) || q.includes(c.name.toLowerCase()),
+          );
+        })
+        .filter((c): c is NonNullable<typeof c> => c != null);
 
       if (communities.length === 0) {
         return { op, communities: [], listings: [] };
       }
 
-      const listingsByLocation = new Map<string, { listing: ReturnType<typeof listingsForCommunity>[number]; communityIds: Set<string> }>();
-      for (const community of communities) {
-        for (const listing of listingsForCommunity(community.id)) {
-          const existing = listingsByLocation.get(listing.locationId);
-          if (existing) {
-            existing.communityIds.add(community.id);
-          } else {
-            listingsByLocation.set(listing.locationId, { listing, communityIds: new Set([community.id]) });
-          }
+      const listings = await prisma.listing.findMany({
+        where: { communityId: { in: communities.map((c) => c.id) } },
+        include: { location: { include: { externalLinks: true } } },
+      });
+
+      const listingsByLocation = new Map<string, { listing: (typeof listings)[number]; communityIds: Set<string> }>();
+      for (const listing of listings) {
+        const existing = listingsByLocation.get(listing.locationId);
+        if (existing) {
+          existing.communityIds.add(listing.communityId);
+        } else {
+          listingsByLocation.set(listing.locationId, { listing, communityIds: new Set([listing.communityId]) });
         }
       }
 
       const requiredMatches = op === "intersection" ? communities.length : 1;
       const results = [...listingsByLocation.values()]
         .filter((entry) => entry.communityIds.size >= requiredMatches)
-        .map((entry) => {
-          const location = store.locations.get(entry.listing.locationId);
-          if (!location) throw new Error(`Listing ${entry.listing.id} has no matching Location`);
-          return { ...entry.listing, location };
-        });
+        .map((entry) => ({ ...serializeListing(entry.listing), location: serializeLocation(entry.listing.location) }));
 
-      return { op, communities, listings: results };
+      return { op, communities: communities.map(serializeCommunity), listings: results };
     }),
 });
