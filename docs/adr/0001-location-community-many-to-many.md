@@ -1,0 +1,3 @@
+# Location and Community are many-to-many via a Listing join
+
+A Reddit-style model, where a post belongs to exactly one subreddit, would make the "combine communities" feature (e.g. "dive bars with smash burgers" as an intersection) impossible: two independently-created posts for the same physical bar could never be recognized as the same place. We instead made Location a standalone entity, with a separate Listing join recording its membership in each Community it belongs to; Votes and Comments attach to the Listing, not the bare Location, so the same place can carry a different score and different comments per Community. The trade-off is a more complex data model (three entities instead of two) in exchange for the set-theory search being possible at all.

@@ -1,0 +1,3 @@
+# Google OAuth only for v1; Sign in with Apple deferred until public App Store submission
+
+Apple's App Store Review Guidelines (4.8) require that any app offering third-party/social login (e.g. Google) to create an account must also offer Sign in with Apple as an equivalent option — but this only applies at public App Store submission, not to development or TestFlight builds. We chose to ship v1 with Google OAuth only (matching "simplicity is key") and build web/Android/internal-iOS first, adding Sign in with Apple only when preparing for public iOS release. This is recorded explicitly so a future contributor doesn't get blocked by App Store review without warning, assuming "we already support login" means the app is ready to submit.
