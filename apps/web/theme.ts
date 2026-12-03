@@ -10,12 +10,12 @@
 export const lightColors = {
   brandTerracotta: "#E0896B",
   brandTerracottaDeep: "#C96B4E",
-  sage500: "#7FA396",
-  // Darker sage for text/icons on a sage-tinted background - sage.500
-  // itself is ~2.6:1 against its own 10%-tint background, well under
-  // WCAG AA's 4.5:1 for normal text. Not in the original spec; added
-  // when implementing the chip component and verified at ~5.4:1.
-  sage700: "#4A6B5F",
+  // A darker, more saturated terracotta for text/icons that need to read
+  // on a light terracotta tint (chips, matched search text) - the lighter
+  // brand tones above are ~3:1 against white at best, well under WCAG
+  // AA's 4.5:1 for normal text; this clears ~9:1. Replaces the old sage
+  // accent entirely (no green anywhere in the palette now).
+  terracotta700: "#753724",
   ink900: "#332C26",
   ink600: "#6B6058",
   ink300: "#AFA398",
@@ -24,18 +24,19 @@ export const lightColors = {
   surfaceBorder: "#E8E1D9",
   voteUp: "#7A9E6E",
   voteDown: "#C97C72",
-  // Dedicated, more saturated/darker marker colors - distinct from the
-  // softer brand.terracotta/sage.500 used in UI chrome. Against real map
-  // tiles (full of Google's own red/orange/green POI icons and green
-  // parks), the softer brand tones blended in rather than standing out.
+  // Dedicated, more saturated/darker marker color - distinct from the
+  // softer brand.terracotta used in UI chrome. Against real map tiles
+  // (full of Google's own red/orange/green POI icons) the softer brand
+  // tone blended in rather than standing out.
   mapMarker: "#C2410C",
-  mapCluster: "#2F6B5A",
+  // Same hex as ink900 - a cluster bubble just needs to read as clearly
+  // not a single terracotta marker; no green needed to do that.
+  mapCluster: "#332C26",
 } as const;
 
 export const darkColors = {
   brandTerracotta: "#E8A185",
   brandTerracottaDeep: "#D98566",
-  sage500: "#96B8AC",
   ink900: "#F2ECE3",
   ink600: "#BFB4A8",
   ink300: "#7D7266",

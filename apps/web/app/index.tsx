@@ -375,9 +375,16 @@ const styles = StyleSheet.create({
   overlayPlain: {
     color: colors.ink900,
   },
+  // Switching fontFamily (Regular -> Semibold) for "weight" measurably
+  // changes glyph widths (verified ~2% wider), which reflows everything
+  // after the matched word the instant it completes - a real, visible
+  // layout shift. A text-stroke "thickens" the same Regular glyphs
+  // without touching their advance width at all (verified zero width
+  // change), giving a bold look with nothing to reflow. Web-only (no
+  // native equivalent, no native TextInput overlay needs this yet).
   overlayMatched: {
-    fontFamily: fonts.bodySemibold,
-    color: colors.sage700,
+    color: colors.terracotta700,
+    ...Platform.select({ web: { WebkitTextStroke: `0.6px ${colors.terracotta700}` }, default: {} }),
   },
   overlayGhost: {
     color: colors.ink300,

@@ -28,7 +28,7 @@ const SUBMITTED_ICON: google.maps.Symbol = {
 };
 
 // Google result: a hollow "unclaimed/preview" dot - deliberately quieter
-// than both terracotta (your data) and sage (a cluster of your data).
+// than both terracotta (your data) and ink (a cluster of your data).
 const GOOGLE_RESULT_ICON: google.maps.Symbol = {
   path: 0,
   scale: 7,

@@ -8,7 +8,9 @@ A specification for how the brand and UI components should look. Revision 2: war
 
 oft is "one fucking thing" — the one thing you're always looking for in a new city (pool table, dive bar, sunset view). It should feel like a warm, well-loved local guide a friend wrote for you — not a dev tool, not a generic "trustworthy startup" SaaS look. Tone: direct, a little wry, never corporate; existing in-app copy ("I'm looking for...", "+ Save this spot") already has this voice.
 
-Revision note: the first pass (geometric grotesk type, saturated coral/teal) read as too technical/startup-y. This revision pulls everything warmer and softer — a serif with real character for display type instead of a geometric sans, desaturated terracotta/sage instead of saturated coral/teal, and a warm (not cold-blue-black, not cold-pure-black) neutral scale in both modes.
+Revision note: the first pass (geometric grotesk type, saturated coral/teal) read as too technical/startup-y. This revision pulls everything warmer and softer — a serif with real character for display type instead of a geometric sans, desaturated terracotta instead of saturated coral/teal, and a warm (not cold-blue-black, not cold-pure-black) neutral scale in both modes.
+
+Revision 4: dropped the sage/green secondary accent entirely - one accent family (terracotta) now covers everything that used to split across "actionable" (terracotta) vs "informational" (sage), including community chips and the map cluster marker. Simpler, and it turned out chips/matched search text are tappable anyway, so the original actionable/informational split didn't hold up.
 
 ## Light & dark mode
 
@@ -26,7 +28,7 @@ Each row is light / dark.
 | --- | --- | --- | --- |
 | `brand.terracotta` | `#E0896B` | `#E8A185` | Primary accent. Logo, primary buttons, active states, save-spot accents. Soft and warm, not a saturated "alert" orange. |
 | `brand.terracottaDeep` | `#C96B4E` | `#D98566` | Pressed/hover state for terracotta elements. |
-| `sage.500` | `#7FA396` | `#96B8AC` | Secondary accent: related-community chips, cluster badges. Informational, not actionable — kept visually distinct from terracotta so "you can tap this" vs "this is a label" stays unambiguous. |
+| `terracotta.700` | `#753724` | — | Darker terracotta for text/icons that need to read on a light terracotta tint (chips, matched search text) — `brand.terracotta`/`terracottaDeep` are ~3:1 against white at best, under WCAG AA's 4.5:1 for normal text; this clears ~9:1. Not wired up for dark mode yet (see "Light & dark mode"). |
 | `ink.900` | `#332C26` | `#F2ECE3` | Primary text, headings. Warm charcoal / warm off-white — never cool blue-black or pure white, which is what made the first pass feel technical. |
 | `ink.600` | `#6B6058` | `#BFB4A8` | Secondary text, descriptions, metadata. |
 | `ink.300` | `#AFA398` | `#7D7266` | Placeholder text, disabled state, dividers. |
@@ -37,9 +39,9 @@ Each row is light / dark.
 | `vote.down` | `#C97C72` | `#D4948B` | Downvote active state. Muted dusty rose, not an alarm red. |
 
 Rules:
-- Terracotta is for things the user can *do* or that are *currently active*. It's never used for purely informational text/badges — that's sage.
-- Map markers use `brand.terracotta` (single listing) and `sage.500` (cluster) — not Google's default red teardrop, so oft's data visually reads as distinct from Google's own place pins. See "Map markers" below.
-- In dark mode, every accent (terracotta, sage, vote colors) is a lighter/brighter variant of its light-mode value, not the same hex reused — a color tuned for contrast against `#FFFFFF` is under-saturated against `#211C18`.
+- Terracotta (in its `terracotta.700` form where contrast demands it) is the one accent family - it now covers both "the user can do this" and "informational label" cases.
+- Map markers use `brand.terracotta` (single listing) and `ink.900` (cluster) — not Google's default red teardrop, so oft's data visually reads as distinct from Google's own place pins. See "Map markers" below.
+- In dark mode, every accent (terracotta, vote colors) is a lighter/brighter variant of its light-mode value, not the same hex reused — a color tuned for contrast against `#FFFFFF` is under-saturated against `#211C18`.
 
 ## Typography
 
@@ -74,8 +76,8 @@ Two tiers:
 
 - **Single listing, not selected:** a 12px solid `brand.terracotta` circle, 2px `surface.card` border (so it stays visible against both light and dark map tiles), soft drop shadow.
 - **Single listing, selected:** same dot, scaled to 16px, thin `ink.900` outer ring.
-- **Cluster:** a `sage.500` filled circle sized proportionally to count (min 28px, capping around 48px), `surface.card` count label in `caption` type.
-- **Google result** (live Places search, view-settings toggle - not yet one of our own Listings): a 10px hollow circle, `ink.300` 2px stroke, `surface.card` fill. Deliberately quieter than both terracotta (your data) and sage (a cluster of your data) - it reads as "unclaimed/preview," which is what it is.
+- **Cluster:** an `ink.900` filled circle sized proportionally to count (min 28px, capping around 48px), `surface.card` count label in `caption` type.
+- **Google result** (live Places search, view-settings toggle - not yet one of our own Listings): a 10px hollow circle, `ink.300` 2px stroke, `surface.card` fill. Deliberately quieter than both terracotta (your data) and ink (a cluster of your data) - it reads as "unclaimed/preview," which is what it is.
 - The map tiles need their own dark style (see "Light & dark mode" above) — markers alone don't solve dark mode for the map screens.
 
 ## Component treatment
@@ -88,7 +90,7 @@ Two tiers:
 | Text input | `borderRadius: 8`, 1px `surface.border`, `brand.terracotta` 2px border on focus. Placeholder in `ink.300`. | Same; the border/placeholder tokens already carry dark values. |
 | Modal / detail panel (ListingDetail) | `surface.card`, `borderRadius: 16`, medium shadow (`shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: {0,4}`). | Same radius; **replace the shadow with a 1px `surface.border` outline** — a shadow tuned for a light background is nearly invisible on dark and shouldn't be relied on there. |
 | Vote control | Pill stepper, neutral/transparent until voted; active direction fills `vote.up`/`vote.down` at 12% opacity background + full-opacity icon. | Same structure with dark-mode vote tokens (already lighter/brighter for contrast). |
-| Community chip / tag | Pill, `sage.500` at **18%** opacity background (revised up from an original 10% spec value - verified in the running app that 10% blends to within a few RGB values of pure white against `surface.bg`, reading as an unstyled pill rather than a branded one), `sage.700` (`#4A6B5F` - a darker sage, not yet in the Color table above) text, activity glyph at the leading edge once available. `sage.500` text directly on its own tint background measures ~2.6:1, well under WCAG AA's 4.5:1 for normal text - `sage.700` clears ~5.4:1. | Same shape; dark-mode needs the equivalent darker/lighter-text-on-tint treatment when dark mode is actually activated (not done yet, see "Light & dark mode"). |
+| Community chip / tag | Pill, `brand.terracotta` at **18%** opacity background (revised up from an original 10% spec value - verified in the running app that 10% blends to within a few RGB values of pure white against `surface.bg`, reading as an unstyled pill rather than a branded one), `terracotta.700` text, activity glyph at the leading edge once available. `brand.terracotta` text directly on its own tint background measures ~3:1, under WCAG AA's 4.5:1 for normal text - `terracotta.700` clears ~9:1. Also used, unchanged, for the matched-community-name highlight inline in the home page's search box. | Same shape; dark-mode needs the equivalent darker/lighter-text-on-tint treatment when dark mode is actually activated (not done yet, see "Light & dark mode"). |
 
 ## Scales
 

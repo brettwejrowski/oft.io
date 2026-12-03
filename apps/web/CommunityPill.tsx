@@ -9,10 +9,10 @@ export interface CommunityPillProps {
   onRemove?: () => void;
 }
 
-// Shared sage pill used for: the home page's browse-communities cloud, the
-// home search box's "this matches a real community" state, and the
-// /search results page's resolved-community row. One component so hover/
-// press feedback stays consistent everywhere it shows up.
+// Shared terracotta-tinted pill used for: the home page's browse-
+// communities cloud and the /search results page's resolved-community
+// row. One component so hover/press feedback stays consistent everywhere
+// it shows up.
 export default function CommunityPill({ name, onPress, onRemove }: CommunityPillProps) {
   const [hovered, setHovered] = useState(false);
 
@@ -26,7 +26,7 @@ export default function CommunityPill({ name, onPress, onRemove }: CommunityPill
       <Text style={styles.text}>{name}</Text>
       {onRemove && (
         <Pressable onPress={onRemove} hitSlop={8} style={styles.removeButton}>
-          <X size={11} weight="bold" color={colors.sage700} />
+          <X size={11} weight="bold" color={colors.terracotta700} />
         </Pressable>
       )}
     </Pressable>
@@ -38,18 +38,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
-    backgroundColor: `${colors.sage500}2E`,
+    backgroundColor: `${colors.brandTerracotta}2E`,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
   pillHovered: {
-    backgroundColor: `${colors.sage500}45`,
+    backgroundColor: `${colors.brandTerracotta}45`,
   },
   text: {
     fontFamily: fonts.bodySemibold,
     fontSize: 14,
-    color: colors.sage700,
+    color: colors.terracotta700,
   },
   removeButton: {
     marginLeft: spacing.xs,
