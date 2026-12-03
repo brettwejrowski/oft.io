@@ -2,7 +2,7 @@
 
 Visual reference (palette swatches, type specimens, component mockups, light + dark side by side): https://claude.ai/artifact/BnzPdNVgrpRABeo9c867EC
 
-A specification for how the brand and UI components should look. Revision 2: warmer/softer palette, a less technical type pairing, and light/dark as a first-class part of every token rather than an afterthought.
+A specification for how the brand and UI components should look. Revision 2: warmer/softer palette, a less technical type pairing, and light/dark as a first-class part of every token rather than an afterthought. Revision 3: light-mode background moved from warm cream to pure white for more contrast.
 
 ## Brand direction
 
@@ -30,8 +30,8 @@ Each row is light / dark.
 | `ink.900` | `#332C26` | `#F2ECE3` | Primary text, headings. Warm charcoal / warm off-white — never cool blue-black or pure white, which is what made the first pass feel technical. |
 | `ink.600` | `#6B6058` | `#BFB4A8` | Secondary text, descriptions, metadata. |
 | `ink.300` | `#AFA398` | `#7D7266` | Placeholder text, disabled state, dividers. |
-| `surface.bg` | `#FAF6F1` | `#211C18` | App background. Warm cream / warm near-black — not stark white, not cold `#000`. |
-| `surface.card` | `#FFFDFB` | `#2B2521` | Floating header, modals, cards — lifts just slightly off the background in both modes. |
+| `surface.bg` | `#FFFFFF` | `#211C18` | App background. Pure white in light mode for maximum contrast against ink/accent colors; warm near-black (not cold `#000`) in dark mode. |
+| `surface.card` | `#FFFFFF` | `#2B2521` | Floating header, modals, cards. In light mode this is the *same* white as `surface.bg` — separation comes from `surface.border`/shadow, not a color shift (see Component treatment). In dark mode it still lifts slightly off the background, since dark surfaces read fine with a lightness step that light mode doesn't need. |
 | `surface.border` | `#E8E1D9` | `#3C3430` | Hairline borders, dividers. |
 | `vote.up` | `#7A9E6E` | `#8FB386` | Upvote active state. Muted moss, not a traffic-light green. |
 | `vote.down` | `#C97C72` | `#D4948B` | Downvote active state. Muted dusty rose, not an alarm red. |
@@ -39,7 +39,7 @@ Each row is light / dark.
 Rules:
 - Terracotta is for things the user can *do* or that are *currently active*. It's never used for purely informational text/badges — that's sage.
 - Map markers use `brand.terracotta` (single listing) and `sage.500` (cluster) — not Google's default red teardrop, so oft's data visually reads as distinct from Google's own place pins. See "Map markers" below.
-- In dark mode, every accent (terracotta, sage, vote colors) is a lighter/brighter variant of its light-mode value, not the same hex reused — a color tuned for contrast against `#FAF6F1` is under-saturated against `#211C18`.
+- In dark mode, every accent (terracotta, sage, vote colors) is a lighter/brighter variant of its light-mode value, not the same hex reused — a color tuned for contrast against `#FFFFFF` is under-saturated against `#211C18`.
 
 ## Typography
 
