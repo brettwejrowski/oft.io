@@ -1,89 +1,102 @@
 # oft.io Design System
 
-Visual reference (palette swatches, type specimens, component mockups): https://claude.ai/artifact/BnzPdNVgrpRABeo9c867EC
+Visual reference (palette swatches, type specimens, component mockups, light + dark side by side): https://claude.ai/artifact/BnzPdNVgrpRABeo9c867EC
 
-A specification for how the brand and UI components should look. This is the source of truth for colors, type, iconography, and component treatment — implementation (custom map markers, real icon assets, font loading) is tracked separately and should conform to this spec, not the other way around.
+A specification for how the brand and UI components should look. Revision 2: warmer/softer palette, a less technical type pairing, and light/dark as a first-class part of every token rather than an afterthought.
 
 ## Brand direction
 
-oft is "one fucking thing" — the one thing you're always looking for in a new city (pool table, dive bar, sunset view). The product should feel like a confident, opinionated local guide, not a neutral data table. Tone: direct, a little wry, never corporate. Existing in-app copy ("I'm looking for...", "+ Save this spot") already has this voice — keep writing in it.
+oft is "one fucking thing" — the one thing you're always looking for in a new city (pool table, dive bar, sunset view). It should feel like a warm, well-loved local guide a friend wrote for you — not a dev tool, not a generic "trustworthy startup" SaaS look. Tone: direct, a little wry, never corporate; existing in-app copy ("I'm looking for...", "+ Save this spot") already has this voice.
 
-Visual personality: **AllTrails' clarity crossed with a well-designed zine's confidence.** Clean wayfinding (it's a map app, legibility always wins) with a warm, slightly irreverent accent color and bold display type, not a generic SaaS-blue "trustworthy startup" look.
+Revision note: the first pass (geometric grotesk type, saturated coral/teal) read as too technical/startup-y. This revision pulls everything warmer and softer — a serif with real character for display type instead of a geometric sans, desaturated terracotta/sage instead of saturated coral/teal, and a warm (not cold-blue-black, not cold-pure-black) neutral scale in both modes.
+
+## Light & dark mode
+
+Every color token below has a light and dark value — there is no "base" theme with dark mode bolted on after. Default to following the device/system appearance (`prefers-color-scheme` on web, the `Appearance` API on native); a manual in-app override toggle is a cheap addition later if wanted, but isn't necessary for v1.
+
+Implementation rule: component code should never hard-code a hex value. Reference the token name (e.g. `surface.card`) and resolve it against whichever mode is active. This is what makes "baked into branding" true rather than aspirational — a new component built against the token names gets dark mode for free.
+
+One cross-cutting consequence worth flagging now, not after: the map tiles themselves (Google Maps Platform, ADR-0002) need a dark style variant too (Google Maps supports this via a JSON `styles` array). A dark-mode app shell around light-mode map tiles would look broken. This is a real implementation task, not covered by app-chrome tokens alone.
 
 ## Color
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `brand.coral` | `#FF5A36` | Primary brand color. Logo, primary buttons, active states, the "you are here"/save-spot accents. |
-| `brand.coralDark` | `#E6431F` | Pressed/hover state for coral elements. |
-| `ink.900` | `#14171F` | Primary text, headings. |
-| `ink.600` | `#4A4F5C` | Secondary text, descriptions, metadata. |
-| `ink.300` | `#9DA3B0` | Placeholder text, disabled state, dividers. |
-| `surface.bg` | `#FBFAF8` | App background (warm off-white, not stark `#FFF`). |
-| `surface.card` | `#FFFFFF` | Floating header, modals, cards — pure white to lift off the warm background. |
-| `surface.border` | `#ECEAE5` | Hairline borders, dividers. |
-| `teal.500` | `#0E6B6B` | Secondary accent: related-community chips, cluster badges. Deliberately not coral, so it reads as "informational" rather than "action." |
-| `vote.up` | `#1B8A5A` | Upvote active state. Standard semantic green — clarity beats cleverness here. |
-| `vote.down` | `#D64545` | Downvote active state. |
+Each row is light / dark.
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `brand.terracotta` | `#E0896B` | `#E8A185` | Primary accent. Logo, primary buttons, active states, save-spot accents. Soft and warm, not a saturated "alert" orange. |
+| `brand.terracottaDeep` | `#C96B4E` | `#D98566` | Pressed/hover state for terracotta elements. |
+| `sage.500` | `#7FA396` | `#96B8AC` | Secondary accent: related-community chips, cluster badges. Informational, not actionable — kept visually distinct from terracotta so "you can tap this" vs "this is a label" stays unambiguous. |
+| `ink.900` | `#332C26` | `#F2ECE3` | Primary text, headings. Warm charcoal / warm off-white — never cool blue-black or pure white, which is what made the first pass feel technical. |
+| `ink.600` | `#6B6058` | `#BFB4A8` | Secondary text, descriptions, metadata. |
+| `ink.300` | `#AFA398` | `#7D7266` | Placeholder text, disabled state, dividers. |
+| `surface.bg` | `#FAF6F1` | `#211C18` | App background. Warm cream / warm near-black — not stark white, not cold `#000`. |
+| `surface.card` | `#FFFDFB` | `#2B2521` | Floating header, modals, cards — lifts just slightly off the background in both modes. |
+| `surface.border` | `#E8E1D9` | `#3C3430` | Hairline borders, dividers. |
+| `vote.up` | `#7A9E6E` | `#8FB386` | Upvote active state. Muted moss, not a traffic-light green. |
+| `vote.down` | `#C97C72` | `#D4948B` | Downvote active state. Muted dusty rose, not an alarm red. |
 
 Rules:
-- Coral is for things the user can *do* (save, submit, primary CTA) or that are *currently active* (selected vote). It is never used for purely informational text/badges — that's teal.
-- Never put coral text on a white background below 16px — it fails contrast at small sizes. Use `ink.900` for small text, reserve coral for buttons/icons/large type.
-- Map markers are custom (see "Map markers" below), not the default Google Maps red teardrop — a marker in Google's own red would blend into Google's own POI pins and undercut the "this is oft's data, not Google's" distinction.
+- Terracotta is for things the user can *do* or that are *currently active*. It's never used for purely informational text/badges — that's sage.
+- Map markers use `brand.terracotta` (single listing) and `sage.500` (cluster) — not Google's default red teardrop, so oft's data visually reads as distinct from Google's own place pins. See "Map markers" below.
+- In dark mode, every accent (terracotta, sage, vote colors) is a lighter/brighter variant of its light-mode value, not the same hex reused — a color tuned for contrast against `#FAF6F1` is under-saturated against `#211C18`.
 
 ## Typography
 
-| Role | Typeface | Weight | Notes |
-| --- | --- | --- | --- |
-| Display / wordmark / headings | **Space Grotesk** | 700 (Bold) | Geometric, confident, a little unusual at display size without being illegible. Used for the "oft.io" wordmark, community names, screen titles. |
-| Body / UI chrome | **Inter** | 400 (Regular), 600 (Semibold) | Workhorse UI font — search input, buttons, list rows, comments. Semibold for emphasis (names, labels), never Bold at body size (Space Grotesk Bold already owns "loud"). |
+| Role | Typeface | Weight | Letter-spacing | Notes |
+| --- | --- | --- | --- | --- |
+| Display / wordmark / headings | **Fraunces** | 600 | -0.01em | A soft, characterful serif — replaces the geometric-grotesk display font from the first pass, which read as too technical/engineered. Used for the "oft.io" wordmark, community names, screen titles. |
+| Body / UI chrome | **Figtree** | 400 (Regular), 600 (Semibold) | 0 (normal) | Humanist, rounded terminals — warmer than a pure UI-engineered grotesk. Search input, buttons, list rows, comments. Semibold for emphasis, never the heaviest weight at body size. |
 
-Both are free, open-source, and available via Google Fonts / `@expo-google-fonts/*` packages — no licensing step needed to adopt them.
+Both are free, open-source, available via Google Fonts / `@expo-google-fonts/*` — no licensing step to adopt them.
+
+The "font spacing felt technical" feedback was mostly the previous display font's default tracking reading as wide/engineered. Fraunces at display sizes wants only a *slight* tightening (-0.01em) — serifs don't need the aggressive negative tracking a geometric sans does. Figtree's body tracking should stay at 0; it's already comfortable by default, and tightening a body font hurts legibility for no benefit.
 
 Scale (mobile-first, React Native `fontSize`/`lineHeight`):
 
-| Token | Size / Line height | Typeface | Example use |
-| --- | --- | --- | --- |
-| `display.lg` | 28 / 34 | Space Grotesk 700 | "oft.io" wordmark, community name header |
-| `display.sm` | 20 / 26 | Space Grotesk 700 | Modal titles, section headers |
-| `body.lg` | 16 / 22 | Inter 400 | Search input, comment body, primary content |
-| `body.sm` | 14 / 20 | Inter 400 | Descriptions, secondary metadata |
-| `caption` | 12 / 16 | Inter 600 | "3 places", vote counts, timestamps |
+| Token | Size / Line height | Letter-spacing | Typeface | Example use |
+| --- | --- | --- | --- | --- |
+| `display.lg` | 28 / 36 | -0.01em | Fraunces 600 | "oft.io" wordmark, community name header |
+| `display.sm` | 20 / 28 | -0.01em | Fraunces 600 | Modal titles, section headers |
+| `body.lg` | 16 / 22 | 0 | Figtree 400 | Search input, comment body, primary content |
+| `body.sm` | 14 / 20 | 0 | Figtree 400 | Descriptions, secondary metadata |
+| `caption` | 12 / 16 | 0.02em | Figtree 600 | "3 places", vote counts, timestamps — the one place a slight *opening* of tracking helps, since it's small, all-caps-leaning label text |
 
 ## Iconography
 
-Direction: **rounded-cap outline icons, 1.5px stroke, on a 24px grid**, consistent corner radius across the set — never mix stroke weights or mix filled + outline icons in the same screen.
+Direction: **rounded stroke, bold weight (2px+), rounded joins — not thin hairline technical lines.** This is also a revision from the first pass, which specified a 1.5px "regular" stroke that read as clinical.
 
 Two tiers:
-1. **UI chrome icons** (search, close, back chevron, vote arrows, pin, add) — until a bespoke set is commissioned, standardize on **[Phosphor Icons](https://phosphoricons.com)**, `regular` weight, which already matches the 1.5px-stroke/rounded-cap direction and has full React Native support (`phosphor-react-native`). This is an interim-but-correct choice, not a placeholder to rip out later.
-2. **Community/activity glyphs** — a small pictogram per community representing its activity (pool cue for "Dive Bars," a cocktail glass, a burger, a sunset). These are bespoke and more illustrative than the UI icon set — commission or hand-draw these once there are enough real communities to justify a batch; use a plain colored-circle initial-letter badge as the interim treatment (same pattern Slack/Discord use for avatars before a custom icon exists) rather than inventing one-off emoji choices per community.
+1. **UI chrome icons** (search, close, back chevron, vote arrows, pin, add) — standardize on **[Phosphor Icons](https://phosphoricons.com)**, `bold` weight (not `regular`/`thin`), which has full React Native support (`phosphor-react-native`) and matches the warmer, friendlier direction. An interim-but-correct choice, not a placeholder.
+2. **Community/activity glyphs** — a bespoke pictogram per community (pool cue, cocktail glass, burger, sunset). More illustrative than the UI set; commission these once there are enough real communities to justify a batch. Interim treatment: a colored-circle initial-letter badge, not an invented one-off emoji per community.
 
 ## Map markers
 
-- **Single listing, not selected:** an 12px solid `brand.coral` circle, 2px white border, soft drop shadow. Deliberately a plain dot, not a teardrop pin — reads as "a point of data," distinct from Google's own place pins.
-- **Single listing, selected** (detail panel open): same dot, scaled to 16px, with a thin `ink.900` outer ring.
-- **Cluster:** a `teal.500` filled circle sized proportionally to count (min 28px, capping growth around 48px), white count label in `caption` type. Teal (not coral) because a cluster is informational ("here are N places"), not an actionable single item.
+- **Single listing, not selected:** a 12px solid `brand.terracotta` circle, 2px `surface.card` border (so it stays visible against both light and dark map tiles), soft drop shadow.
+- **Single listing, selected:** same dot, scaled to 16px, thin `ink.900` outer ring.
+- **Cluster:** a `sage.500` filled circle sized proportionally to count (min 28px, capping around 48px), `surface.card` count label in `caption` type.
+- The map tiles need their own dark style (see "Light & dark mode" above) — markers alone don't solve dark mode for the map screens.
 
 ## Component treatment
 
-| Component | Treatment |
-| --- | --- |
-| Floating header (home, community page) | `surface.card` at ~96% opacity, 1px `surface.border` bottom hairline, no shadow (the hairline is enough separation from the map beneath it). |
-| Primary button (Save, Post, Submit) | Fully pill-shaped (`borderRadius: 999`), `brand.coral` fill, white Inter Semibold label, `brand.coralDark` on press. |
-| Secondary / ghost button (Cancel, Change, Log out) | No fill, `ink.900` Inter Semibold text, no border — these should look like links, not competing buttons. |
-| Text input (search, manual place entry) | `borderRadius: 8`, 1px `surface.border`, `brand.coral` 2px border on focus. Placeholder text in `ink.300`. |
-| Modal / detail panel (ListingDetail) | `surface.card`, `borderRadius: 16`, medium shadow (more pronounced than the header's — this needs to read as "floating above everything," the header only needs to read as "above the map"). |
-| Vote control | Pill-shaped stepper, neutral/transparent until the user has voted; the active direction (up or down) fills with `vote.up`/`vote.down` at 12% opacity background + full-opacity icon. |
-| Community chip / tag | Pill shape, `teal.500` at 10% opacity background, `teal.500` text, activity glyph (see Iconography) at the leading edge once available. |
+| Component | Light | Dark |
+| --- | --- | --- |
+| Floating header | `surface.card` at ~96% opacity, 1px `surface.border` bottom hairline, no shadow. | Same structure; the hairline border matters more here since shadows barely read on dark backgrounds. |
+| Primary button (Save, Post, Submit) | Pill-shaped (`borderRadius: 999`), `brand.terracotta` fill, `surface.card`-colored label, `brand.terracottaDeep` on press. | Same shape/fill logic with the dark-mode token values — the fill color itself already adjusts via the token. |
+| Secondary / ghost button (Cancel, Change, Log out) | No fill, `ink.900` Semibold text, no border. | Same, using dark-mode `ink.900`. |
+| Text input | `borderRadius: 8`, 1px `surface.border`, `brand.terracotta` 2px border on focus. Placeholder in `ink.300`. | Same; the border/placeholder tokens already carry dark values. |
+| Modal / detail panel (ListingDetail) | `surface.card`, `borderRadius: 16`, medium shadow (`shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: {0,4}`). | Same radius; **replace the shadow with a 1px `surface.border` outline** — a shadow tuned for a light background is nearly invisible on dark and shouldn't be relied on there. |
+| Vote control | Pill stepper, neutral/transparent until voted; active direction fills `vote.up`/`vote.down` at 12% opacity background + full-opacity icon. | Same structure with dark-mode vote tokens (already lighter/brighter for contrast). |
+| Community chip / tag | Pill, `sage.500` at 10% opacity background, `sage.500` text, activity glyph at the leading edge once available. | Same; sage's dark value is already tuned for a dark background. |
 
 ## Scales
 
-- **Spacing:** 4, 8, 12, 16, 24, 32, 48 — no other values. Every margin/padding in the app should hit one of these.
+- **Spacing:** 4, 8, 12, 16, 24, 32, 48 — no other values.
 - **Radius:** 8 (inputs), 16 (cards/modals), 999 (pills — buttons, chips, the vote control).
-- **Elevation:** two levels only. `low` (header hairline, no shadow) and `medium` (modals: `shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: {0, 4}` as a starting point — tune against real devices, not just the simulator).
+- **Elevation:** `low` (header hairline, no shadow) and `medium` (modals — shadow in light mode, 1px border in dark mode per the component table above).
 
 ## What this spec does not cover yet
 
-- Dark mode (out of scope until there's a reason to need it — not asked for).
-- The bespoke activity-glyph icon set itself (direction specified above; the actual assets are a separate commissioning/production task).
-- Native-specific treatment differences (this spec applies to both platforms; native-only adjustments, if any turn out to be needed, get appended here, not invented ad hoc in code).
+- The bespoke activity-glyph icon set itself (direction specified above; assets are a separate production task).
+- The dark map-tile style JSON (flagged above as a real implementation task, not yet produced).
+- Native-specific treatment differences (this spec applies to both platforms; appended here if any turn out to be needed, not invented ad hoc in code).
