@@ -104,14 +104,18 @@ export default function Home() {
   // the fragment currently being typed (after the last connector word), and
   // only when that fragment is an unfinished prefix of some community name,
   // not already an exact match (which the overlay above already colors).
-  const ghostRemainder = useMemo(() => {
+  // `completed` is the full query with that fragment finished out - what
+  // Tab accepts.
+  const ghostCompletion = useMemo(() => {
     const lastConnector = [...query.matchAll(/\b(?:with|and|or)\b/gi)].pop();
     const tailStart = lastConnector ? lastConnector.index + lastConnector[0].length : 0;
+    const prefix = query.slice(0, tailStart);
     const tail = query.slice(tailStart).trim().toLowerCase();
-    if (!tail) return "";
-    if (communities.some((c) => c.name.toLowerCase() === tail)) return "";
+    if (!tail) return null;
+    if (communities.some((c) => c.name.toLowerCase() === tail)) return null;
     const prefixMatch = communities.find((c) => c.name.toLowerCase().startsWith(tail));
-    return prefixMatch ? prefixMatch.name.slice(tail.length) : "";
+    if (!prefixMatch) return null;
+    return { remainder: prefixMatch.name.slice(tail.length), completed: prefix + prefixMatch.name };
   }, [query, communities]);
 
   const submitSearch = useCallback(() => {
@@ -173,6 +177,12 @@ export default function Home() {
                   onSubmitEditing={submitSearch}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
+                  onKeyPress={(e) => {
+                    if (e.nativeEvent.key === "Tab" && ghostCompletion) {
+                      e.preventDefault();
+                      setQuery(ghostCompletion.completed);
+                    }
+                  }}
                   placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
                   placeholderTextColor={colors.ink300}
                   autoCapitalize="none"
@@ -211,7 +221,7 @@ export default function Home() {
                       </Text>
                     ),
                   )}
-                  {ghostRemainder && <Text style={styles.overlayGhost}>{ghostRemainder}</Text>}
+                  {ghostCompletion && <Text style={styles.overlayGhost}>{ghostCompletion.remainder}</Text>}
                 </Text>
               </View>
             </View>
@@ -383,8 +393,8 @@ const styles = StyleSheet.create({
   // change), giving a bold look with nothing to reflow. Web-only (no
   // native equivalent, no native TextInput overlay needs this yet).
   overlayMatched: {
-    color: colors.terracotta700,
-    ...Platform.select({ web: { WebkitTextStroke: `0.6px ${colors.terracotta700}` }, default: {} }),
+    color: colors.brandTerracottaDeep,
+    ...Platform.select({ web: { WebkitTextStroke: `0.6px ${colors.brandTerracottaDeep}` }, default: {} }),
   },
   overlayGhost: {
     color: colors.ink300,
