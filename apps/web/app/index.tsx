@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MagnifyingGlass, PencilSimple, WarningCircle } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
@@ -17,16 +17,18 @@ type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 // Portland fallback - matches the seed data (packages/db/prisma/seed.ts).
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 // The landing page: a hero search box over a faint, non-interactive map of
 // your (guessed, editable) location, with existing/popular communities
 // below as quick links. Submitting the search navigates to /search - the
 // combined-intersection/union results view used to live inline here, see
 // app/search.tsx.
 export default function Home() {
-  const searchInputRef = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
-  const [matchedHovered, setMatchedHovered] = useState(false);
   const [communities, setCommunities] = useState<Communities>([]);
   const [user, setUser] = useState<PublicUser | null>(null);
 
@@ -75,19 +77,42 @@ export default function Home() {
     return communities.filter((c) => c.name.toLowerCase().includes(q) || q.includes(c.name.toLowerCase())).slice(0, 5);
   }, [query, communities, matchedCommunity]);
 
-  // The inline ghost completion (e.g. the browser address bar) only makes
-  // sense for a prefix match - there's no sane way to show "the rest of the
-  // word" inline when the match isn't a continuation of what's typed.
-  const ghostSuggestion = useMemo(() => {
-    const q = query.toLowerCase();
-    if (!q || matchedCommunity) return undefined;
-    return communities.find((c) => c.name.toLowerCase().startsWith(q));
-  }, [query, communities, matchedCommunity]);
+  // Matches a whole, existing community name anywhere in the query (e.g.
+  // both "Dive Bars" and "Smash Burgers" in "Dive Bars with Smash
+  // Burgers") - word-bounded so a name can't light up as a false match
+  // inside some other word, longest names first so one name can't shadow
+  // a longer one that contains it.
+  const communityNameRegex = useMemo(() => {
+    if (communities.length === 0) return null;
+    const names = [...communities]
+      .sort((a, b) => b.name.length - a.name.length)
+      .map((c) => escapeRegExp(c.name));
+    return new RegExp(`\\b(${names.join("|")})\\b`, "gi");
+  }, [communities]);
 
-  // Once a community is fully resolved, show it as a link instead of
-  // editable text - but only once the user's stepped away from typing, so
-  // the switch doesn't happen mid-keystroke.
-  const showMatchedLink = Boolean(matchedCommunity) && !searchFocused;
+  // Splits the literal query into alternating [plain, matched, plain, ...]
+  // pieces - String.split with one capturing group guarantees that
+  // alternation, so parity alone tells us which pieces are real community
+  // names. Keeps every original character (spacing/casing included) so
+  // this can render as an exact visual replica of the input's own text.
+  const overlaySegments = useMemo(() => {
+    if (!communityNameRegex) return [{ text: query, matched: false }];
+    return query.split(communityNameRegex).map((text, i) => ({ text, matched: i % 2 === 1 }));
+  }, [query, communityNameRegex]);
+
+  // The inline ghost completion (e.g. the browser address bar) - only for
+  // the fragment currently being typed (after the last connector word), and
+  // only when that fragment is an unfinished prefix of some community name,
+  // not already an exact match (which the overlay above already colors).
+  const ghostRemainder = useMemo(() => {
+    const lastConnector = [...query.matchAll(/\b(?:with|and|or)\b/gi)].pop();
+    const tailStart = lastConnector ? lastConnector.index + lastConnector[0].length : 0;
+    const tail = query.slice(tailStart).trim().toLowerCase();
+    if (!tail) return "";
+    if (communities.some((c) => c.name.toLowerCase() === tail)) return "";
+    const prefixMatch = communities.find((c) => c.name.toLowerCase().startsWith(tail));
+    return prefixMatch ? prefixMatch.name.slice(tail.length) : "";
+  }, [query, communities]);
 
   const submitSearch = useCallback(() => {
     if (matchedCommunity) {
@@ -138,18 +163,11 @@ export default function Home() {
         </View>
         <View style={styles.heroCard}>
           <View style={styles.heroInner}>
-            <View style={[styles.searchBar, searchFocused && styles.searchBarFocused, matchedCommunity && styles.searchBarMatched]}>
-              <MagnifyingGlass size={18} weight="bold" color={matchedCommunity ? colors.sage700 : colors.ink300} />
+            <View style={[styles.searchBar, searchFocused && styles.searchBarFocused]}>
+              <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
               <View style={styles.inputStack}>
-                {ghostSuggestion && (
-                  <Text style={styles.ghostText} numberOfLines={1} pointerEvents="none">
-                    <Text style={styles.ghostTextTyped}>{query}</Text>
-                    <Text style={styles.ghostTextRemainder}>{ghostSuggestion.name.slice(query.length)}</Text>
-                  </Text>
-                )}
                 <TextInput
-                  ref={searchInputRef}
-                  style={[styles.searchInput, matchedCommunity && styles.searchInputMatched, showMatchedLink && styles.searchInputHidden]}
+                  style={styles.searchInput}
                   value={query}
                   onChangeText={setQuery}
                   onSubmitEditing={submitSearch}
@@ -165,22 +183,37 @@ export default function Home() {
                   autoComplete="off"
                   returnKeyType="search"
                 />
-                {showMatchedLink && matchedCommunity && (
-                  <Pressable
-                    style={styles.matchedOverlay}
-                    onPress={() => router.push(`/${matchedCommunity.slug}`)}
-                    onHoverIn={() => setMatchedHovered(true)}
-                    onHoverOut={() => setMatchedHovered(false)}
-                  >
-                    <Text style={[styles.matchedLinkText, matchedHovered && styles.matchedLinkTextHovered]}>{matchedCommunity.name}</Text>
-                  </Pressable>
-                )}
+                {/* A visual replica of the input's own text, drawn on top of
+                    it - the only way to color individual recognized
+                    community names inline while the rest of the text stays
+                    exactly as typed. Painted after (so on top of) the real
+                    TextInput, which keeps its own text fully transparent but
+                    still focusable/typeable underneath. pointerEvents="none"
+                    here, overridden back to "auto" only on a matched name,
+                    lets every other click fall through to the input below. */}
+                <Text style={styles.overlayText} numberOfLines={1} pointerEvents="none">
+                  {overlaySegments.map((seg, i) =>
+                    seg.matched ? (
+                      <Text
+                        key={i}
+                        style={styles.overlayMatched}
+                        pointerEvents="auto"
+                        onPress={() => {
+                          const match = communities.find((c) => c.name.toLowerCase() === seg.text.toLowerCase());
+                          if (match) router.push(`/${match.slug}`);
+                        }}
+                      >
+                        {seg.text}
+                      </Text>
+                    ) : (
+                      <Text key={i} style={styles.overlayPlain}>
+                        {seg.text}
+                      </Text>
+                    ),
+                  )}
+                  {ghostRemainder && <Text style={styles.overlayGhost}>{ghostRemainder}</Text>}
+                </Text>
               </View>
-              {showMatchedLink && (
-                <Pressable onPress={() => searchInputRef.current?.focus()} hitSlop={8}>
-                  <PencilSimple size={14} weight="bold" color={colors.ink600} />
-                </Pressable>
-              )}
             </View>
 
             <View style={styles.locationRow}>
@@ -310,66 +343,44 @@ const styles = StyleSheet.create({
     borderColor: colors.brandTerracotta,
     borderWidth: 2,
   },
-  searchBarMatched: {
-    backgroundColor: `${colors.sage500}2E`,
-    borderColor: colors.sage500,
-  },
   inputStack: {
     flex: 1,
     position: "relative",
     justifyContent: "center",
   },
+  // The real input's text is always transparent - the overlay below draws
+  // every visible character instead, so a recognized community name can be
+  // colored without the rest of the text changing. caretColor keeps the
+  // blinking cursor visible despite the text itself being invisible.
   searchInput: {
     fontFamily: fonts.body,
     fontSize: 17,
-    color: colors.ink900,
+    color: "transparent",
     // react-native-web draws a default focus outline ring on TextInput
     // that clashed with our own border treatment above - width 0 removes
     // it regardless of outlineStyle; ignored harmlessly on native.
     outlineWidth: 0,
+    // caretColor isn't in RN's TextStyle type (web-only CSS concept, no
+    // native equivalent) - Platform.select's generic return bypasses the
+    // excess-property check a direct literal property would hit here.
+    ...Platform.select({ web: { caretColor: colors.ink900 }, default: {} }),
   },
-  searchInputMatched: {
-    fontFamily: fonts.bodySemibold,
-    color: colors.sage700,
-  },
-  // Text stays mounted (and focusable) in the matched-link view - just
-  // made invisible, so the link overlay can sit on top of it and the
-  // pencil button has something to refocus.
-  searchInputHidden: {
-    color: "transparent",
-  },
-  // The inline ghost completion: the typed portion rendered transparent so
-  // it doesn't double up with the real TextInput's own text, followed by
-  // the suggested remainder in a muted color - same font metrics as
-  // searchInput so the two stay pixel-aligned.
-  ghostText: {
+  overlayText: {
     position: "absolute",
     left: 0,
     right: 0,
     fontFamily: fonts.body,
     fontSize: 17,
   },
-  ghostTextTyped: {
-    color: "transparent",
+  overlayPlain: {
+    color: colors.ink900,
   },
-  ghostTextRemainder: {
-    color: colors.ink300,
-  },
-  matchedOverlay: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    justifyContent: "center",
-  },
-  matchedLinkText: {
+  overlayMatched: {
     fontFamily: fonts.bodySemibold,
-    fontSize: 17,
     color: colors.sage700,
   },
-  matchedLinkTextHovered: {
-    textDecorationLine: "underline",
+  overlayGhost: {
+    color: colors.ink300,
   },
   locationRow: {
     flexDirection: "row",
