@@ -7,10 +7,10 @@ import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import AuthButton from "../AuthButton";
 import ListingDetail from "../ListingDetail";
-import PlaceSearchBar from "../PlaceSearchBar";
+import GooglePlaceDetail from "../GooglePlaceDetail";
 import AddLocationModal from "../AddLocationModal";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
-import { searchPlacesByText } from "../places";
+import { searchPlacesByText, type GooglePlaceResult } from "../places";
 import { colors, fonts, spacing } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
@@ -20,11 +20,17 @@ type Listing = Listings[number];
 // Matches app/index.tsx's seed-data fallback.
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 
+// A "google:"-prefixed id distinguishes a live Places result from a real
+// Listing id in map-rendering state (see googleResults below) without
+// colliding with it.
+const GOOGLE_ID_PREFIX = "google:";
+
 // The per-community page. Header is just "oft.io > {Community}" + account
 // (per the sketch - no inline save-flow or description anymore). Bottom
-// chrome: an always-visible Google-Places search bar for adding a place,
-// a "+" for manual entry, and a gear for view settings (currently just the
-// "show Google results" toggle, with room reserved for future filters).
+// chrome: a single "+" that opens the add-a-place flow (search Google
+// Places, or pick a spot on the map), and a gear for view settings
+// (currently just the "show Google results" toggle, with room reserved for
+// future filters).
 export default function CommunityScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [community, setCommunity] = useState<Community>(null);
@@ -33,7 +39,10 @@ export default function CommunityScreen() {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [viewSettings, setViewSettings] = useState<ViewSettings>(DEFAULT_VIEW_SETTINGS);
-  const [googleResults, setGoogleResults] = useState<MapListing[]>([]);
+  const [googlePlaceResults, setGooglePlaceResults] = useState<GooglePlaceResult[]>([]);
+  const [selectedGooglePlace, setSelectedGooglePlace] = useState<GooglePlaceResult | null>(null);
+  const [pickingOnMap, setPickingOnMap] = useState(false);
+  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -72,26 +81,43 @@ export default function CommunityScreen() {
     return { lat, lng };
   }, [mapListings]);
 
+  const googleResults: MapListing[] = useMemo(
+    () => googlePlaceResults.map((r) => ({ id: `${GOOGLE_ID_PREFIX}${r.id}`, name: r.name, lat: r.lat, lng: r.lng })),
+    [googlePlaceResults],
+  );
+
   // Live Google Places results for the community's name - off by default
   // (ViewSettingsButton), fetched once per toggle-on against the current
-  // map center rather than continuously re-searching while panning.
+  // map center rather than continuously re-searching while panning. Keeps
+  // the full record (address, real placeId) so handleMarkerPress can show
+  // it in GooglePlaceDetail, not just the stripped-down MapListing shape
+  // the map itself needs.
   useEffect(() => {
     if (!viewSettings.showGoogleResults || !community) {
-      setGoogleResults([]);
+      setGooglePlaceResults([]);
       return;
     }
     searchPlacesByText(community.name, mapCenter)
-      .then((results) => setGoogleResults(results.map((r) => ({ id: `google:${r.id}`, name: r.name, lat: r.lat, lng: r.lng }))))
-      .catch(() => setGoogleResults([]));
+      .then(setGooglePlaceResults)
+      .catch(() => setGooglePlaceResults([]));
   }, [viewSettings.showGoogleResults, community, mapCenter]);
 
   const handleMarkerPress = useCallback(
     (marker: MapListing, kind: "submitted" | "google") => {
-      if (kind === "google") return; // adding a Google result directly is a future enhancement
+      if (kind === "google") {
+        const placeId = marker.id.slice(GOOGLE_ID_PREFIX.length);
+        setSelectedGooglePlace(googlePlaceResults.find((r) => r.id === placeId) ?? null);
+        return;
+      }
       setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
     },
-    [listings],
+    [listings, googlePlaceResults],
   );
+
+  const handleMapPress = useCallback((coords: { lat: number; lng: number }) => {
+    setPickingOnMap(false);
+    setPickedCoords(coords);
+  }, []);
 
   if (notFound) {
     return (
@@ -112,6 +138,7 @@ export default function CommunityScreen() {
           googleResults={viewSettings.showGoogleResults ? googleResults : undefined}
           initialRegion={mapCenter}
           onMarkerPress={handleMarkerPress}
+          onMapPress={pickingOnMap ? handleMapPress : undefined}
         />
       </View>
 
@@ -124,26 +151,41 @@ export default function CommunityScreen() {
         <AuthButton user={user} onAuthChange={setUser} />
       </View>
 
+      {pickingOnMap && (
+        <View style={styles.pickBanner}>
+          <Text style={styles.pickBannerText}>Tap the map to place a pin</Text>
+          <Pressable onPress={() => setPickingOnMap(false)}>
+            <Text style={styles.pickBannerCancel}>Cancel</Text>
+          </Pressable>
+        </View>
+      )}
+
       <View style={styles.fabColumn}>
         <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
-        {community && <AddLocationModal communityId={community.id} communityName={community.name} user={user} onAdded={refresh} />}
-      </View>
-
-      <View style={styles.searchBarSlot}>
-        <View style={styles.searchBarInner}>
-          {community && (
-            <PlaceSearchBar
-              communityId={community.id}
-              communityName={community.name}
-              center={mapCenter}
-              user={user}
-              onAdded={refresh}
-            />
-          )}
-        </View>
+        {community && (
+          <AddLocationModal
+            communityId={community.id}
+            communityName={community.name}
+            center={mapCenter}
+            user={user}
+            onAdded={refresh}
+            pickedCoords={pickedCoords}
+            onRequestPickOnMap={() => setPickingOnMap(true)}
+          />
+        )}
       </View>
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+      {community && (
+        <GooglePlaceDetail
+          place={selectedGooglePlace}
+          communityId={community.id}
+          communityName={community.name}
+          user={user}
+          onClose={() => setSelectedGooglePlace(null)}
+          onAdded={refresh}
+        />
+      )}
     </View>
   );
 }
@@ -208,15 +250,29 @@ const styles = StyleSheet.create({
     gap: spacing.sm + 2,
     alignItems: "center",
   },
-  searchBarSlot: {
+  pickBanner: {
     position: "absolute",
-    bottom: spacing.xl,
-    left: spacing.lg + 44 + spacing.sm + 2 + spacing.lg,
+    top: 72,
+    left: spacing.lg,
     right: spacing.lg,
-  },
-  searchBarInner: {
-    width: "100%",
-    maxWidth: 480,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     alignSelf: "center",
+    maxWidth: 420,
+    backgroundColor: colors.ink900,
+    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
+  },
+  pickBannerText: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
+    fontSize: 14,
+  },
+  pickBannerCancel: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracotta,
+    fontSize: 14,
   },
 });
