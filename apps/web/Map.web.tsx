@@ -148,11 +148,14 @@ export default function MapView({
           onClick={
             onMapPress
               ? (e) => {
-                  // Skip clicks on a Google POI icon (detail.placeId set) -
-                  // those are "select an existing labeled place," not
-                  // "pick an empty spot," and should fall through to
-                  // Google's own default info-window behavior instead.
-                  if (e.detail.latLng && !e.detail.placeId) onMapPress(e.detail.latLng);
+                  if (!e.detail.latLng) return;
+                  // A click on a Google POI icon still goes through
+                  // onMapPress (with its placeId) rather than falling
+                  // through to Google's own default info window - the
+                  // caller can fetch that place's real details instead of
+                  // just the raw coordinates under the pin.
+                  if (e.detail.placeId) e.stop();
+                  onMapPress(e.detail.latLng, e.detail.placeId ?? undefined);
                 }
               : undefined
           }

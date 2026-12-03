@@ -41,6 +41,11 @@ export const locationRouter = router({
         address: z.string().nullable(),
         lat: z.number(),
         lng: z.number(),
+        // Captured when the place was picked straight off a Google POI
+        // icon on the map - only attached on first creation of the
+        // Location, same as name/address/lat/lng (a dedup hit against an
+        // existing placeId doesn't touch its existing links).
+        googleMapsUrl: z.string().url().optional(),
         communityIds: z.array(z.string()).min(1),
       }),
     )
@@ -55,6 +60,7 @@ export const locationRouter = router({
           address: input.address,
           lat: input.lat,
           lng: input.lng,
+          externalLinks: input.googleMapsUrl ? { create: [{ label: "Google Maps", url: input.googleMapsUrl }] } : undefined,
         },
         include: { externalLinks: true },
       });

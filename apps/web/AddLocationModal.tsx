@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { MagnifyingGlass, MapPin, Plus } from "phosphor-react-native";
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ArrowSquareOut, MagnifyingGlass, MapPin, Plus } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
-import { searchPlacesByText, type GooglePlaceResult } from "./places";
+import { fetchPlaceDetails, reverseGeocodePlace, searchPlacesByText, type GooglePlaceResult } from "./places";
 import { colors, fonts, radius, spacing } from "./theme";
 
 export interface AddLocationModalProps {
@@ -12,11 +12,12 @@ export interface AddLocationModalProps {
   center: { lat: number; lng: number };
   user: PublicUser | null;
   onAdded: () => void;
-  // Coordinates from a map tap while this component had the user "pick a
+  // Coordinates (and, if the tap landed on a Google POI icon, its
+  // placeId) from a map tap while this component had the user "pick a
   // spot on the map" (see onRequestPickOnMap) - a fresh object each time so
   // the effect below naturally re-fires on every pick, even to the same
   // location. Owned by the parent since the map lives there, not in here.
-  pickedCoords?: { lat: number; lng: number } | null;
+  pickedCoords?: { lat: number; lng: number; placeId?: string } | null;
   // Fired when the user chooses "Pick a spot on the map" from the search
   // view - the parent puts the map into pick mode and is expected to feed
   // the result back via pickedCoords. This component closes itself so the
@@ -50,11 +51,16 @@ export default function AddLocationModal({
   const [searching, setSearching] = useState(false);
   const [confirming, setConfirming] = useState<GooglePlaceResult | null>(null);
 
-  // Manual-entry path state (also used, pre-filled, after a map pick).
+  // Manual-entry path state (also used, pre-filled, after a map pick). Lat/
+  // lng are never shown as fields - they're always either the tapped map
+  // coordinates or (when entering manually with no pin) the map's current
+  // center, recorded silently.
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
+  const [googleMapsUri, setGoogleMapsUri] = useState<string | null>(null);
+  const [resolving, setResolving] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +74,8 @@ export default function AddLocationModal({
     setAddress("");
     setLat("");
     setLng("");
+    setGoogleMapsUri(null);
+    setResolving(false);
     setError(null);
   }, []);
 
@@ -87,7 +95,10 @@ export default function AddLocationModal({
   }, [query, center, confirming]);
 
   // Reopen in manual mode, pre-filled, whenever the parent reports a fresh
-  // map tap from "pick a spot on the map".
+  // map tap from "pick a spot on the map" - then resolve what's actually
+  // there: a POI click carries a placeId, so fetch its real name/address/
+  // Google Maps link directly; a blank-map tap only has coordinates, so
+  // reverse-geocode an address and take a best guess at a name.
   useEffect(() => {
     if (!pickedCoords) return;
     resetAll();
@@ -95,21 +106,22 @@ export default function AddLocationModal({
     setLat(String(pickedCoords.lat));
     setLng(String(pickedCoords.lng));
     setOpen(true);
+    setResolving(true);
+
+    const resolved = pickedCoords.placeId
+      ? fetchPlaceDetails(pickedCoords.placeId).then((details) => {
+          if (!details) return;
+          setName(details.name);
+          setAddress(details.address ?? "");
+          setGoogleMapsUri(details.googleMapsUri);
+        })
+      : reverseGeocodePlace(pickedCoords.lat, pickedCoords.lng).then(({ name: guessedName, address: guessedAddress }) => {
+          if (guessedAddress) setAddress(guessedAddress);
+          if (guessedName) setName(guessedName);
+        });
+    resolved.finally(() => setResolving(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickedCoords]);
-
-  const useMyLocation = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLat(String(pos.coords.latitude));
-        setLng(String(pos.coords.longitude));
-      },
-      () => {
-        /* geolocation is a convenience, not required */
-      },
-    );
-  }, []);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -120,6 +132,15 @@ export default function AddLocationModal({
     setOpen(false);
     onRequestPickOnMap?.();
   }, [onRequestPickOnMap]);
+
+  // Entering manual mode without a map pick (straight from "Enter it
+  // manually") still needs some coordinates to record silently - the
+  // community's current map view is the best guess available.
+  const enterManual = useCallback(() => {
+    setLat(String(center.lat));
+    setLng(String(center.lng));
+    setMode("manual");
+  }, [center]);
 
   const confirmSearchResult = useCallback(() => {
     if (!confirming) return;
@@ -160,6 +181,7 @@ export default function AddLocationModal({
         address: address.trim() || null,
         lat: latNum,
         lng: lngNum,
+        googleMapsUrl: googleMapsUri ?? undefined,
         communityIds: [communityId],
       })
       .then(() => {
@@ -168,7 +190,7 @@ export default function AddLocationModal({
       })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
-  }, [name, address, lat, lng, communityId, close, onAdded]);
+  }, [name, address, lat, lng, googleMapsUri, communityId, close, onAdded]);
 
   return (
     <>
@@ -231,7 +253,7 @@ export default function AddLocationModal({
                       <MapPin size={14} weight="bold" color={colors.brandTerracottaDeep} />
                       <Text style={styles.link}>Pick a spot on the map</Text>
                     </Pressable>
-                    <Pressable onPress={() => setMode("manual")}>
+                    <Pressable onPress={enterManual}>
                       <Text style={styles.link}>Enter it manually</Text>
                     </Pressable>
                   </View>
@@ -240,6 +262,12 @@ export default function AddLocationModal({
             ) : (
               <>
                 <Text style={styles.title}>Add a place to {communityName}</Text>
+                {resolving && (
+                  <View style={styles.resolvingRow}>
+                    <ActivityIndicator size="small" color={colors.brandTerracotta} />
+                    <Text style={styles.resolvingText}>Looking up this spot...</Text>
+                  </View>
+                )}
                 <TextInput
                   style={styles.input}
                   placeholder="Name"
@@ -254,27 +282,12 @@ export default function AddLocationModal({
                   value={address}
                   onChangeText={setAddress}
                 />
-                <View style={styles.row}>
-                  <TextInput
-                    style={[styles.input, styles.half]}
-                    placeholder="Latitude"
-                    placeholderTextColor={colors.ink300}
-                    value={lat}
-                    onChangeText={setLat}
-                    keyboardType="numeric"
-                  />
-                  <TextInput
-                    style={[styles.input, styles.half]}
-                    placeholder="Longitude"
-                    placeholderTextColor={colors.ink300}
-                    value={lng}
-                    onChangeText={setLng}
-                    keyboardType="numeric"
-                  />
-                </View>
-                <Pressable onPress={useMyLocation}>
-                  <Text style={styles.link}>Use my current location</Text>
-                </Pressable>
+                {googleMapsUri && (
+                  <Pressable style={styles.mapsLink} onPress={() => Linking.openURL(googleMapsUri)}>
+                    <ArrowSquareOut size={13} weight="bold" color={colors.brandTerracottaDeep} />
+                    <Text style={styles.link}>View on Google Maps</Text>
+                  </Pressable>
+                )}
                 {error && <Text style={styles.error}>{error}</Text>}
                 <Pressable
                   style={[styles.submit, !canSubmitManual && styles.submitDisabled]}
@@ -400,12 +413,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs,
   },
-  row: {
+  resolvingRow: {
     flexDirection: "row",
-    gap: spacing.sm + 2,
+    alignItems: "center",
+    gap: spacing.xs + 2,
   },
-  half: {
-    flex: 1,
+  resolvingText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink600,
+  },
+  mapsLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
   },
   link: {
     fontFamily: fonts.bodySemibold,

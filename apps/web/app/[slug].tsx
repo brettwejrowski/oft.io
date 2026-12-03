@@ -10,6 +10,7 @@ import ListingDetail from "../ListingDetail";
 import GooglePlaceDetail from "../GooglePlaceDetail";
 import AddLocationModal from "../AddLocationModal";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
+import Wordmark from "../Wordmark";
 import { searchPlacesByText, type GooglePlaceResult } from "../places";
 import { colors, fonts, spacing } from "../theme";
 
@@ -42,7 +43,7 @@ export default function CommunityScreen() {
   const [googlePlaceResults, setGooglePlaceResults] = useState<GooglePlaceResult[]>([]);
   const [selectedGooglePlace, setSelectedGooglePlace] = useState<GooglePlaceResult | null>(null);
   const [pickingOnMap, setPickingOnMap] = useState(false);
-  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -114,9 +115,9 @@ export default function CommunityScreen() {
     [listings, googlePlaceResults],
   );
 
-  const handleMapPress = useCallback((coords: { lat: number; lng: number }) => {
+  const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
     setPickingOnMap(false);
-    setPickedCoords(coords);
+    setPickedCoords({ ...coords, placeId });
   }, []);
 
   if (notFound) {
@@ -144,7 +145,7 @@ export default function CommunityScreen() {
 
       <View style={styles.header}>
         <Pressable onPress={() => router.push("/")} hitSlop={8} style={styles.breadcrumb}>
-          <Text style={styles.breadcrumbMuted}>oft.io</Text>
+          <Wordmark size={26} />
           <Text style={styles.breadcrumbMuted}> {"›"} </Text>
           <Text style={styles.breadcrumbActive}>{community?.name ?? slug}</Text>
         </Pressable>
@@ -234,10 +235,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink600,
   },
-  // Same family/size as the "oft.io" prefix, distinguished only by color -
-  // Fraunces at this size, inline next to a sans-serif prefix, read as
-  // mismatched rather than distinctive; it has more room to work in
-  // ListingDetail's title instead.
+  // Sans-serif (not Wordmark's Fraunces) - the community name isn't part of
+  // the brand mark, and Fraunces at this size next to it read as mismatched.
   breadcrumbActive: {
     fontFamily: fonts.bodySemibold,
     fontSize: 16,

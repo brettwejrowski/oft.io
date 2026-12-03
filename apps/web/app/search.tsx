@@ -9,7 +9,8 @@ import type { MapListing } from "../Map.types";
 import AuthButton from "../AuthButton";
 import CommunityPill from "../CommunityPill";
 import ListingDetail from "../ListingDetail";
-import { colors, fonts, spacing, tracking } from "../theme";
+import Wordmark from "../Wordmark";
+import { colors, fonts, spacing } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
 type Listing = SearchResult["listings"][number];
@@ -175,7 +176,7 @@ export default function Search() {
         <View style={styles.headerTopRow}>
           <Pressable style={styles.backButtonRow} onPress={() => router.push("/")} hitSlop={8}>
             <CaretLeft size={16} weight="bold" color={colors.ink900} />
-            <Text style={styles.backButton}>oft.io</Text>
+            <Wordmark size={26} />
           </Pressable>
           <AuthButton user={user} onAuthChange={setUser} />
         </View>
@@ -244,12 +245,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
-  },
-  backButton: {
-    fontFamily: fonts.display,
-    letterSpacing: tracking.display,
-    fontSize: 18,
-    color: colors.ink900,
   },
   spinner: {
     marginVertical: spacing.sm,

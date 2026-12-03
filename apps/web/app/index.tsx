@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { MagnifyingGlass, PencilSimple, WarningCircle } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import AuthButton from "../AuthButton";
 import CommunityPill from "../CommunityPill";
+import Wordmark from "../Wordmark";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
-import { colors, fonts, radius, spacing, tracking } from "../theme";
+import { colors, fonts, radius, spacing } from "../theme";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 
@@ -22,8 +23,10 @@ const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 // combined-intersection/union results view used to live inline here, see
 // app/search.tsx.
 export default function Home() {
+  const searchInputRef = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  const [matchedHovered, setMatchedHovered] = useState(false);
   const [communities, setCommunities] = useState<Communities>([]);
   const [user, setUser] = useState<PublicUser | null>(null);
 
@@ -72,6 +75,20 @@ export default function Home() {
     return communities.filter((c) => c.name.toLowerCase().includes(q) || q.includes(c.name.toLowerCase())).slice(0, 5);
   }, [query, communities, matchedCommunity]);
 
+  // The inline ghost completion (e.g. the browser address bar) only makes
+  // sense for a prefix match - there's no sane way to show "the rest of the
+  // word" inline when the match isn't a continuation of what's typed.
+  const ghostSuggestion = useMemo(() => {
+    const q = query.toLowerCase();
+    if (!q || matchedCommunity) return undefined;
+    return communities.find((c) => c.name.toLowerCase().startsWith(q));
+  }, [query, communities, matchedCommunity]);
+
+  // Once a community is fully resolved, show it as a link instead of
+  // editable text - but only once the user's stepped away from typing, so
+  // the switch doesn't happen mid-keystroke.
+  const showMatchedLink = Boolean(matchedCommunity) && !searchFocused;
+
   const submitSearch = useCallback(() => {
     if (matchedCommunity) {
       router.push(`/${matchedCommunity.slug}`);
@@ -112,46 +129,59 @@ export default function Home() {
       </View>
 
       <View style={styles.topBar}>
-        <Text style={styles.wordmark}>
-          oft<Text style={styles.wordmarkAccent}>.io</Text>
-        </Text>
         <AuthButton user={user} onAuthChange={setUser} />
       </View>
 
       <View style={styles.hero} pointerEvents="box-none">
+        <View style={styles.heroLogo}>
+          <Wordmark size={100} />
+        </View>
         <View style={styles.heroCard}>
           <View style={styles.heroInner}>
             <View style={[styles.searchBar, searchFocused && styles.searchBarFocused, matchedCommunity && styles.searchBarMatched]}>
               <MagnifyingGlass size={18} weight="bold" color={matchedCommunity ? colors.sage700 : colors.ink300} />
-              <TextInput
-                style={[styles.searchInput, matchedCommunity && styles.searchInputMatched]}
-                value={query}
-                onChangeText={setQuery}
-                onSubmitEditing={submitSearch}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-                placeholderTextColor={colors.ink300}
-                autoCapitalize="none"
-                autoCorrect={false}
-                // We have our own suggestion dropdown right below - the
-                // browser's native autocomplete (blue inline-selected
-                // suggestion text) was the actual cause of the "odd active
-                // state," not a styling bug.
-                autoComplete="off"
-                returnKeyType="search"
-              />
-            </View>
-
-            {suggestions.length > 0 && (
-              <View style={styles.suggestions}>
-                {suggestions.map((c) => (
-                  <Pressable key={c.id} style={styles.suggestionRow} onPress={() => router.push(`/${c.slug}`)}>
-                    <Text style={styles.suggestionText}>{c.name}</Text>
+              <View style={styles.inputStack}>
+                {ghostSuggestion && (
+                  <Text style={styles.ghostText} numberOfLines={1} pointerEvents="none">
+                    <Text style={styles.ghostTextTyped}>{query}</Text>
+                    <Text style={styles.ghostTextRemainder}>{ghostSuggestion.name.slice(query.length)}</Text>
+                  </Text>
+                )}
+                <TextInput
+                  ref={searchInputRef}
+                  style={[styles.searchInput, matchedCommunity && styles.searchInputMatched, showMatchedLink && styles.searchInputHidden]}
+                  value={query}
+                  onChangeText={setQuery}
+                  onSubmitEditing={submitSearch}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
+                  placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
+                  placeholderTextColor={colors.ink300}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  // Our own inline ghost completion replaces the browser's
+                  // native one (the "odd active state" was the browser's own
+                  // inline-selected suggestion, not a styling bug).
+                  autoComplete="off"
+                  returnKeyType="search"
+                />
+                {showMatchedLink && matchedCommunity && (
+                  <Pressable
+                    style={styles.matchedOverlay}
+                    onPress={() => router.push(`/${matchedCommunity.slug}`)}
+                    onHoverIn={() => setMatchedHovered(true)}
+                    onHoverOut={() => setMatchedHovered(false)}
+                  >
+                    <Text style={[styles.matchedLinkText, matchedHovered && styles.matchedLinkTextHovered]}>{matchedCommunity.name}</Text>
                   </Pressable>
-                ))}
+                )}
               </View>
-            )}
+              {showMatchedLink && (
+                <Pressable onPress={() => searchInputRef.current?.focus()} hitSlop={8}>
+                  <PencilSimple size={14} weight="bold" color={colors.ink600} />
+                </Pressable>
+              )}
+            </View>
 
             <View style={styles.locationRow}>
               <Text style={styles.locationPrefix}>in </Text>
@@ -215,34 +245,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     alignItems: "center",
   },
-  wordmark: {
-    fontFamily: fonts.display,
-    letterSpacing: tracking.display,
-    fontSize: 28,
-    color: colors.ink900,
-  },
-  wordmarkAccent: {
-    color: colors.brandTerracottaDeep,
-  },
+  // Still centered, but an asymmetric top padding (subtracted before
+  // centering kicks in) nudges that centered position down the page,
+  // rather than pinning it to a fixed offset that would only look right
+  // at one viewport height.
   hero: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: spacing.xl,
+    paddingTop: 220,
   },
-  // A frosted-card backdrop behind the controls, independent of the map's
-  // own fade gradient (Map.web.tsx) - the gradient alone still let map
-  // detail compete with the text on top of it.
+  heroLogo: {
+    marginBottom: spacing.xl,
+  },
+  // A frosted backdrop behind the controls, independent of the map's own
+  // fade gradient (Map.web.tsx). A flat translucent rectangle left a hard
+  // edge where it met the map; a radial fade (web only - native falls back
+  // to the old flat tint) lets the opacity itself taper to nothing before
+  // it reaches the card's bounds, so there's no edge to see.
   heroCard: {
     width: "100%",
     maxWidth: 560 + spacing.xxl * 2,
-    backgroundColor: "rgba(255,255,255,0.72)",
     borderRadius: 28,
     paddingHorizontal: spacing.xxl,
     paddingVertical: spacing.xl,
+    ...Platform.select({
+      web: {
+        backgroundImage:
+          "radial-gradient(ellipse 75% 70% at 50% 50%, rgba(255,255,255,0.94) 0%, rgba(255,255,255,0.8) 45%, rgba(255,255,255,0.35) 75%, rgba(255,255,255,0) 100%)",
+      },
+      default: {
+        backgroundColor: "rgba(255,255,255,0.72)",
+      },
+    }),
   },
   heroInner: {
     width: "100%",
@@ -275,8 +314,12 @@ const styles = StyleSheet.create({
     backgroundColor: `${colors.sage500}2E`,
     borderColor: colors.sage500,
   },
-  searchInput: {
+  inputStack: {
     flex: 1,
+    position: "relative",
+    justifyContent: "center",
+  },
+  searchInput: {
     fontFamily: fonts.body,
     fontSize: 17,
     color: colors.ink900,
@@ -289,27 +332,44 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     color: colors.sage700,
   },
-  suggestions: {
-    backgroundColor: colors.surfaceCard,
-    borderRadius: radius.card - 4,
-    overflow: "hidden",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-    marginTop: -spacing.sm,
+  // Text stays mounted (and focusable) in the matched-link view - just
+  // made invisible, so the link overlay can sit on top of it and the
+  // pencil button has something to refocus.
+  searchInputHidden: {
+    color: "transparent",
   },
-  suggestionRow: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
+  // The inline ghost completion: the typed portion rendered transparent so
+  // it doesn't double up with the real TextInput's own text, followed by
+  // the suggested remainder in a muted color - same font metrics as
+  // searchInput so the two stay pixel-aligned.
+  ghostText: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    fontFamily: fonts.body,
+    fontSize: 17,
   },
-  suggestionText: {
+  ghostTextTyped: {
+    color: "transparent",
+  },
+  ghostTextRemainder: {
+    color: colors.ink300,
+  },
+  matchedOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
+  },
+  matchedLinkText: {
     fontFamily: fonts.bodySemibold,
-    fontSize: 14,
-    color: colors.ink900,
+    fontSize: 17,
+    color: colors.sage700,
+  },
+  matchedLinkTextHovered: {
+    textDecorationLine: "underline",
   },
   locationRow: {
     flexDirection: "row",
@@ -340,6 +400,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.ink300,
     minWidth: 140,
     textAlign: "center",
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs + 2,
     outlineWidth: 0,
   },
   errorWrap: {

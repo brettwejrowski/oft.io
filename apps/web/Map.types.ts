@@ -15,11 +15,14 @@ export interface MapViewProps {
   googleResults?: MapListing[];
   initialRegion: { lat: number; lng: number };
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
-  // Fires on a click/tap anywhere on the map background (not on a
-  // marker - those go through onMarkerPress instead). Only meaningful
-  // when the caller is in some "pick a location" mode; pass undefined
-  // the rest of the time rather than always wiring a handler.
-  onMapPress?: (coords: { lat: number; lng: number }) => void;
+  // Fires on a click/tap anywhere on the map background, including a
+  // Google-owned POI icon (not one of our own markers - those go through
+  // onMarkerPress instead). placeId is set when the tap landed on a POI, so
+  // the caller can offer to pull its real name/address instead of just the
+  // raw coordinates under the pin. Only meaningful when the caller is in
+  // some "pick a location" mode; pass undefined the rest of the time
+  // rather than always wiring a handler.
+  onMapPress?: (coords: { lat: number; lng: number }, placeId?: string) => void;
   // false disables pan/zoom/click - used for the home page's decorative
   // backdrop map, which isn't meant to be explored.
   interactive?: boolean;
