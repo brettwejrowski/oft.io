@@ -1,27 +1,20 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { CaretLeft } from "phosphor-react-native";
+import { StyleSheet, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
-import AuthButton from "../AuthButton";
-import CommunityPill from "../CommunityPill";
 import ListingDetail from "../ListingDetail";
-import Wordmark from "../Wordmark";
-import { colors, fonts, spacing } from "../theme";
+import QueryHeader from "../QueryHeader";
+import { colors } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
 type Listing = SearchResult["listings"][number];
 type Community = SearchResult["communities"][number];
+type AllCommunities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
-// Collapse to this many pills before showing a "+N more" expand affordance -
-// a heuristic (not real layout measurement), matching the "browser address
-// bar" collapse-then-expand behavior asked for without needing onLayout
-// plumbing for a row that's rarely more than 2-3 pills long anyway.
-const COLLAPSE_THRESHOLD = 2;
 
 interface ResolvedSegment {
   community: Community;
@@ -75,10 +68,11 @@ export default function Search() {
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
+    trpc.community.search.query({ query: "" }).then(setAllCommunities).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -163,8 +157,13 @@ export default function Search() {
     [resolvedSegments],
   );
 
-  const visibleSegments = expanded ? resolvedSegments : resolvedSegments.slice(0, COLLAPSE_THRESHOLD);
-  const hiddenCount = resolvedSegments.length - visibleSegments.length;
+  // Extends the current query with another community - this is the other
+  // half of what lets this page and the community page fluidly swap: a
+  // community page adding a second community navigates here; this page
+  // just keeps growing the same way whether it started with one or many.
+  const handleAdd = useCallback((name: string) => {
+    setQuery((q) => (q.trim() ? `${q.trim()} with ${name}` : name));
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -172,41 +171,18 @@ export default function Search() {
         <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
       </View>
 
-      <View style={styles.floatingHeader}>
-        <View style={styles.headerTopRow}>
-          <Pressable style={styles.backButtonRow} onPress={() => router.push("/")} hitSlop={8}>
-            <CaretLeft size={16} weight="bold" color={colors.ink900} />
-            <Wordmark size={26} />
-          </Pressable>
-          <AuthButton user={user} onAuthChange={setUser} />
-        </View>
-        <View style={styles.headerInner}>
-          {loading && <ActivityIndicator style={styles.spinner} color={colors.brandTerracotta} />}
-          {error && <Text style={styles.error}>{error}</Text>}
-
-          {resolvedSegments.length > 0 ? (
-            <View style={[styles.pillRow, expanded && styles.pillRowExpanded]}>
-              {visibleSegments.map((segment, i) => (
-                <Fragment key={segment.community.id}>
-                  {i > 0 && <Text style={styles.connector}>{(segment.connector ?? "with").toLowerCase()}</Text>}
-                  <CommunityPill
-                    name={segment.community.name}
-                    onPress={() => router.push(`/${segment.community.slug}`)}
-                    onRemove={() => handleRemove(resolvedSegments.indexOf(segment))}
-                  />
-                </Fragment>
-              ))}
-              {!expanded && hiddenCount > 0 && (
-                <Pressable onPress={() => setExpanded(true)} hitSlop={8}>
-                  <Text style={styles.moreIndicator}>+{hiddenCount} more</Text>
-                </Pressable>
-              )}
-            </View>
-          ) : (
-            result && <Text style={styles.empty}>No communities matched.</Text>
-          )}
-        </View>
-      </View>
+      <QueryHeader
+        segments={resolvedSegments.map((s) => ({ name: s.community.name, slug: s.community.slug, connector: s.connector }))}
+        communities={allCommunities}
+        onRemove={handleRemove}
+        onPillPress={(slug) => router.push(`/${slug}`)}
+        onAdd={handleAdd}
+        user={user}
+        onAuthChange={setUser}
+        loading={loading}
+        error={error}
+        emptyText={result ? "No communities matched." : undefined}
+      />
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
     </View>
@@ -217,65 +193,5 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.surfaceBg,
-  },
-  floatingHeader: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingTop: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-    backgroundColor: `${colors.surfaceCard}F5`,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
-  },
-  headerTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: spacing.sm,
-  },
-  headerInner: {
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-  backButtonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  spinner: {
-    marginVertical: spacing.sm,
-  },
-  pillRow: {
-    flexDirection: "row",
-    flexWrap: "nowrap",
-    overflow: "hidden",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  pillRowExpanded: {
-    flexWrap: "wrap",
-  },
-  connector: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.ink600,
-  },
-  moreIndicator: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 14,
-    color: colors.ink600,
-  },
-  empty: {
-    fontFamily: fonts.body,
-    color: colors.ink600,
-  },
-  error: {
-    color: colors.voteDown,
-    fontFamily: fonts.body,
-    marginBottom: spacing.sm,
   },
 });

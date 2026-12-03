@@ -5,18 +5,18 @@ import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
-import AuthButton from "../AuthButton";
 import ListingDetail from "../ListingDetail";
 import GooglePlaceDetail from "../GooglePlaceDetail";
 import AddLocationModal from "../AddLocationModal";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
-import Wordmark from "../Wordmark";
+import QueryHeader from "../QueryHeader";
 import { searchPlacesByText, type GooglePlaceResult } from "../places";
 import { colors, fonts, spacing } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
 type Listings = Awaited<ReturnType<typeof trpc.listing.listByCommunity.query>>;
 type Listing = Listings[number];
+type AllCommunities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 
 // Matches app/index.tsx's seed-data fallback.
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
@@ -44,9 +44,11 @@ export default function CommunityScreen() {
   const [selectedGooglePlace, setSelectedGooglePlace] = useState<GooglePlaceResult | null>(null);
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
+  const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
+    trpc.community.search.query({ query: "" }).then(setAllCommunities).catch(() => {});
   }, []);
 
   const refresh = useCallback(() => {
@@ -120,6 +122,22 @@ export default function CommunityScreen() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
+  // The two moves that let this page and /search fluidly swap: adding a
+  // second community here means "actually, I want the intersection" - hand
+  // off to /search with both. Removing the only community leaves nothing
+  // to show, so there's nowhere to go but home.
+  const handleAddCommunity = useCallback(
+    (name: string) => {
+      if (!community) return;
+      router.replace(`/search?q=${encodeURIComponent(`${community.name} with ${name}`)}`);
+    },
+    [community],
+  );
+
+  const handleRemoveCommunity = useCallback(() => {
+    router.replace("/");
+  }, []);
+
   if (notFound) {
     return (
       <View style={styles.centered}>
@@ -143,14 +161,15 @@ export default function CommunityScreen() {
         />
       </View>
 
-      <View style={styles.header}>
-        <Pressable onPress={() => router.push("/")} hitSlop={8} style={styles.breadcrumb}>
-          <Wordmark size={26} />
-          <Text style={styles.breadcrumbMuted}> {"›"} </Text>
-          <Text style={styles.breadcrumbActive}>{community?.name ?? slug}</Text>
-        </Pressable>
-        <AuthButton user={user} onAuthChange={setUser} />
-      </View>
+      <QueryHeader
+        segments={community ? [{ name: community.name, slug: community.slug, connector: null }] : []}
+        communities={allCommunities}
+        onRemove={handleRemoveCommunity}
+        onPillPress={(pillSlug) => router.push(`/${pillSlug}`)}
+        onAdd={handleAddCommunity}
+        user={user}
+        onAuthChange={setUser}
+      />
 
       {pickingOnMap && (
         <View style={styles.pickBanner}>
@@ -210,37 +229,6 @@ const styles = StyleSheet.create({
   link: {
     fontFamily: fonts.bodySemibold,
     color: colors.brandTerracotta,
-  },
-  header: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingTop: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-    backgroundColor: `${colors.surfaceCard}F5`,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  breadcrumb: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  breadcrumbMuted: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 16,
-    color: colors.ink600,
-  },
-  // Sans-serif (not Wordmark's Fraunces) - the community name isn't part of
-  // the brand mark, and Fraunces at this size next to it read as mismatched.
-  breadcrumbActive: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 16,
-    color: colors.ink900,
   },
   fabColumn: {
     position: "absolute",
