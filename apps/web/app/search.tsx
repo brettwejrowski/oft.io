@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { CaretLeft, MagnifyingGlass } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import AuthButton from "../AuthButton";
 import ListingDetail from "../ListingDetail";
+import { colors, fonts, radius, spacing, tracking } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
 type Listing = SearchResult["listings"][number];
@@ -85,20 +87,25 @@ export default function Search() {
 
       <View style={styles.floatingHeader}>
         <View style={styles.headerTopRow}>
-          <Pressable onPress={() => router.push("/")} hitSlop={8}>
-            <Text style={styles.backButton}>{"‹"} oft.io</Text>
+          <Pressable style={styles.backButtonRow} onPress={() => router.push("/")} hitSlop={8}>
+            <CaretLeft size={16} weight="bold" color={colors.ink900} />
+            <Text style={styles.backButton}>oft.io</Text>
           </Pressable>
           <AuthButton user={user} onAuthChange={setUser} />
         </View>
-        <TextInput
-          style={styles.input}
-          placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        {loading && <ActivityIndicator style={styles.spinner} />}
+        <View style={styles.searchBar}>
+          <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
+          <TextInput
+            style={styles.input}
+            placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
+            placeholderTextColor={colors.ink300}
+            value={query}
+            onChangeText={setQuery}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        </View>
+        {loading && <ActivityIndicator style={styles.spinner} color={colors.brandTerracotta} />}
         {error && <Text style={styles.error}>{error}</Text>}
         {result && (
           <Text style={styles.subheading}>
@@ -118,7 +125,7 @@ export default function Search() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surfaceBg,
   },
   floatingHeader: {
     position: "absolute",
@@ -126,41 +133,57 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingTop: 56,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    backgroundColor: "rgba(255,255,255,0.96)",
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+    backgroundColor: `${colors.surfaceCard}F5`,
     borderBottomWidth: 1,
-    borderBottomColor: "#eee",
+    borderBottomColor: colors.surfaceBorder,
   },
   headerTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: spacing.md,
+  },
+  backButtonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
   },
   backButton: {
-    fontSize: 16,
-    fontWeight: "700",
+    fontFamily: fonts.display,
+    letterSpacing: tracking.display,
+    fontSize: 18,
+    color: colors.ink900,
+  },
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    flex: 1,
+    fontFamily: fonts.body,
     fontSize: 16,
+    color: colors.ink900,
   },
   spinner: {
-    marginTop: 12,
+    marginTop: spacing.md,
   },
   subheading: {
+    fontFamily: fonts.bodySemibold,
     fontSize: 14,
-    fontWeight: "600",
-    color: "#555",
-    marginTop: 8,
+    color: colors.ink600,
+    marginTop: spacing.sm,
   },
   error: {
-    color: "red",
-    marginTop: 12,
+    color: colors.voteDown,
+    fontFamily: fonts.body,
+    marginTop: spacing.md,
   },
 });

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { MagnifyingGlass } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { searchPlacesByText, type GooglePlaceResult } from "./places";
+import { colors, fonts, radius, spacing } from "./theme";
 
 export interface PlaceSearchBarProps {
   communityId: string;
@@ -87,7 +89,11 @@ export default function PlaceSearchBar({ communityId, communityName, center, use
             <Text style={styles.cancel}>Cancel</Text>
           </Pressable>
           <Pressable style={styles.confirmButton} onPress={confirmAdd} disabled={submitting}>
-            {submitting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.confirmButtonText}>Add</Text>}
+            {submitting ? (
+              <ActivityIndicator size="small" color={colors.surfaceCard} />
+            ) : (
+              <Text style={styles.confirmButtonText}>Add</Text>
+            )}
           </Pressable>
         </View>
         {error && <Text style={styles.error}>{error}</Text>}
@@ -112,15 +118,17 @@ export default function PlaceSearchBar({ communityId, communityName, center, use
         </View>
       )}
       <View style={styles.bar}>
+        <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
         <TextInput
           style={styles.input}
           placeholder="Search the map for a place..."
+          placeholderTextColor={colors.ink300}
           value={query}
           onChangeText={setQuery}
           autoCapitalize="none"
           autoCorrect={false}
         />
-        {searching && <ActivityIndicator size="small" style={styles.spinner} />}
+        {searching && <ActivityIndicator size="small" style={styles.spinner} color={colors.brandTerracotta} />}
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
     </View>
@@ -131,13 +139,14 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fff",
-    borderRadius: 999,
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: "#ccc",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    shadowColor: "#000",
+    borderColor: colors.surfaceBorder,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    shadowColor: colors.ink900,
     shadowOpacity: 0.1,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 2 },
@@ -145,68 +154,75 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    fontFamily: fonts.body,
     fontSize: 15,
+    color: colors.ink900,
   },
   spinner: {
-    marginLeft: 8,
+    marginLeft: spacing.sm,
   },
   loginPrompt: {
-    color: "#888",
+    fontFamily: fonts.body,
+    color: colors.ink300,
     fontSize: 14,
   },
   suggestions: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    marginBottom: 8,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card - 4,
+    marginBottom: spacing.sm,
     overflow: "hidden",
-    shadowColor: "#000",
+    shadowColor: colors.ink900,
     shadowOpacity: 0.1,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   suggestionRow: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
     borderBottomWidth: 1,
-    borderBottomColor: "#eee",
+    borderBottomColor: colors.surfaceBorder,
   },
   suggestionName: {
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
     fontSize: 14,
+    color: colors.ink900,
   },
   suggestionAddress: {
+    fontFamily: fonts.body,
     fontSize: 12,
-    color: "#888",
+    color: colors.ink600,
   },
   confirmText: {
     flex: 1,
+    fontFamily: fonts.bodySemibold,
     fontSize: 14,
-    fontWeight: "600",
+    color: colors.ink900,
   },
   confirmRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   cancel: {
-    color: "#333",
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.ink900,
   },
   confirmButton: {
-    backgroundColor: "#222",
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    backgroundColor: colors.brandTerracotta,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.sm - 2,
   },
   confirmButtonText: {
-    color: "#fff",
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
     fontSize: 13,
   },
   error: {
-    color: "red",
+    fontFamily: fonts.body,
+    color: colors.voteDown,
     fontSize: 12,
-    marginTop: 6,
+    marginTop: spacing.xs + 2,
   },
 });

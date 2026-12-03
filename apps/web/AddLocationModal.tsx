@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Plus } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
+import { colors, fonts, radius, spacing } from "./theme";
 
 export interface AddLocationModalProps {
   communityId: string;
@@ -76,7 +78,7 @@ export default function AddLocationModal({ communityId, communityName, user, onA
   return (
     <>
       <Pressable style={styles.fab} onPress={() => setOpen(true)}>
-        <Text style={styles.fabIcon}>+</Text>
+        <Plus size={24} weight="bold" color={colors.surfaceCard} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
@@ -84,12 +86,25 @@ export default function AddLocationModal({ communityId, communityName, user, onA
             {user ? (
               <>
                 <Text style={styles.title}>Add a place to {communityName}</Text>
-                <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
-                <TextInput style={styles.input} placeholder="Address (optional)" value={address} onChangeText={setAddress} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Name"
+                  placeholderTextColor={colors.ink300}
+                  value={name}
+                  onChangeText={setName}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Address (optional)"
+                  placeholderTextColor={colors.ink300}
+                  value={address}
+                  onChangeText={setAddress}
+                />
                 <View style={styles.row}>
                   <TextInput
                     style={[styles.input, styles.half]}
                     placeholder="Latitude"
+                    placeholderTextColor={colors.ink300}
                     value={lat}
                     onChangeText={setLat}
                     keyboardType="numeric"
@@ -97,6 +112,7 @@ export default function AddLocationModal({ communityId, communityName, user, onA
                   <TextInput
                     style={[styles.input, styles.half]}
                     placeholder="Longitude"
+                    placeholderTextColor={colors.ink300}
                     value={lng}
                     onChangeText={setLng}
                     keyboardType="numeric"
@@ -111,7 +127,7 @@ export default function AddLocationModal({ communityId, communityName, user, onA
                   disabled={!canSubmit || submitting}
                   onPress={submit}
                 >
-                  {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Add</Text>}
+                  {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
                 </Pressable>
               </>
             ) : (
@@ -128,78 +144,81 @@ const styles = StyleSheet.create({
   fab: {
     width: 52,
     height: 52,
-    borderRadius: 999,
-    backgroundColor: "#222",
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandTerracotta,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
+    shadowColor: colors.ink900,
     shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  fabIcon: {
-    color: "#fff",
-    fontSize: 26,
-    fontWeight: "600",
-    lineHeight: 28,
-  },
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.3)",
+    backgroundColor: "rgba(51,44,38,0.3)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    padding: spacing.xl,
   },
   panel: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 20,
-    gap: 10,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card,
+    padding: spacing.lg + 4,
+    gap: spacing.sm + 2,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   title: {
-    fontSize: 17,
-    fontWeight: "700",
+    fontFamily: fonts.display,
+    fontSize: 18,
+    color: colors.ink900,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    fontFamily: fonts.body,
     fontSize: 15,
+    color: colors.ink900,
   },
   row: {
     flexDirection: "row",
-    gap: 10,
+    gap: spacing.sm + 2,
   },
   half: {
     flex: 1,
   },
   link: {
-    color: "#0a66c2",
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracottaDeep,
     fontSize: 13,
   },
   error: {
-    color: "red",
+    fontFamily: fonts.body,
+    color: colors.voteDown,
     fontSize: 13,
   },
   submit: {
-    backgroundColor: "#222",
-    borderRadius: 999,
-    paddingVertical: 12,
+    backgroundColor: colors.brandTerracotta,
+    borderRadius: radius.pill,
+    paddingVertical: spacing.md,
     alignItems: "center",
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   submitDisabled: {
     opacity: 0.5,
   },
   submitText: {
-    color: "#fff",
-    fontWeight: "700",
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
     fontSize: 15,
   },
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PublicUser } from "@oft/api";
+import { colors, fonts, radius, spacing } from "./theme";
 
 export interface AuthButtonProps {
   user: PublicUser | null;
@@ -172,7 +173,7 @@ export default function AuthButton({ user, onAuthChange }: AuthButtonProps) {
             .finally(() => setSubmitting(false));
         }}
       >
-        {submitting ? <ActivityIndicator size="small" /> : <Text style={styles.devButtonText}>Dev log in</Text>}
+        {submitting ? <ActivityIndicator size="small" color={colors.surfaceCard} /> : <Text style={styles.devButtonText}>Dev log in</Text>}
       </Pressable>
       {error && <Text style={styles.error}>{error}</Text>}
     </View>
@@ -183,51 +184,57 @@ const styles = StyleSheet.create({
   loggedInRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
   },
   name: {
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.ink900,
   },
   logoutButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: "#ccc",
+    borderColor: colors.surfaceBorder,
   },
   logoutText: {
+    fontFamily: fonts.bodySemibold,
     fontSize: 12,
+    color: colors.ink900,
   },
   devForm: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: spacing.xs + 2,
   },
   devInput: {
     borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs + 2,
+    fontFamily: fonts.body,
     fontSize: 13,
+    color: colors.ink900,
     width: 100,
   },
   devButton: {
-    backgroundColor: "#222",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    backgroundColor: colors.brandTerracotta,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm - 1,
   },
   devButtonDisabled: {
     opacity: 0.5,
   },
   devButtonText: {
-    color: "#fff",
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
     fontSize: 13,
-    fontWeight: "600",
   },
   error: {
-    color: "red",
+    color: colors.voteDown,
+    fontFamily: fonts.body,
     fontSize: 12,
   },
 });

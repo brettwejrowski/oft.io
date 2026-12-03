@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Gear } from "phosphor-react-native";
+import { colors, fonts, radius, spacing } from "./theme";
 
 export interface ViewSettings {
   showGoogleResults: boolean;
@@ -25,7 +27,7 @@ export default function ViewSettingsButton({ settings, onChange, communityName }
   return (
     <>
       <Pressable style={styles.fab} onPress={() => setOpen(true)}>
-        <Text style={styles.fabIcon}>{"⚙"}</Text>
+        <Gear size={20} weight="bold" color={colors.ink900} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
@@ -37,12 +39,14 @@ export default function ViewSettingsButton({ settings, onChange, communityName }
               <Switch
                 value={settings.showGoogleResults}
                 onValueChange={(value) => onChange({ ...settings, showGoogleResults: value })}
+                trackColor={{ true: colors.brandTerracotta, false: colors.surfaceBorder }}
+                thumbColor={colors.surfaceCard}
               />
             </View>
 
             <View style={[styles.row, styles.rowDisabled]}>
               <Text style={styles.rowLabelDisabled}>Minimum votes (coming soon)</Text>
-              <Switch value={false} disabled />
+              <Switch value={false} disabled trackColor={{ true: colors.brandTerracotta, false: colors.surfaceBorder }} />
             </View>
 
             <Pressable onPress={() => setOpen(false)}>
@@ -59,60 +63,67 @@ const styles = StyleSheet.create({
   fab: {
     width: 44,
     height: 44,
-    borderRadius: 999,
-    backgroundColor: "#fff",
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: "#ccc",
+    borderColor: colors.surfaceBorder,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
+    shadowColor: colors.ink900,
     shadowOpacity: 0.15,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  fabIcon: {
-    fontSize: 20,
-  },
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.3)",
+    backgroundColor: "rgba(51,44,38,0.3)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    padding: spacing.xl,
   },
   panel: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 20,
-    gap: 16,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card,
+    padding: spacing.lg + 4,
+    gap: spacing.lg,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   title: {
-    fontSize: 17,
-    fontWeight: "700",
+    fontFamily: fonts.display,
+    fontSize: 18,
+    color: colors.ink900,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    gap: spacing.md,
   },
   rowLabel: {
     flex: 1,
+    fontFamily: fonts.body,
     fontSize: 14,
+    color: colors.ink900,
   },
   rowDisabled: {
     opacity: 0.45,
   },
   rowLabelDisabled: {
     flex: 1,
+    fontFamily: fonts.body,
     fontSize: 14,
+    color: colors.ink900,
   },
   close: {
-    color: "#0a66c2",
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracottaDeep,
     textAlign: "right",
   },
 });

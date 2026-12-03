@@ -1,24 +1,60 @@
 /// <reference types="google.maps" />
 import { useEffect, useRef } from "react";
 import { APIProvider, Map as GoogleMap, useMap } from "@vis.gl/react-google-maps";
-import { MarkerClusterer } from "@googlemaps/markerclusterer";
+import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
 import { StyleSheet, View } from "react-native";
 import type { MapListing, MapViewProps, MarkerKind } from "./Map.types";
+import { colors } from "./theme";
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
-// Plain colored-circle icon for the "google" marker layer, so it reads as
-// visibly distinct from the default red-pin "submitted" layer without
-// needing the final brand iconography yet (that's a style-pass task, see
-// docs/design/DESIGN_SYSTEM.md - this is layout/functionality only).
-const GOOGLE_RESULT_ICON: google.maps.Symbol = {
-  path: 0, // google.maps.SymbolPath.CIRCLE - inlined since the enum isn't available before the library loads
-  scale: 7,
-  fillColor: "#4285F4",
+// Map markers (docs/design/DESIGN_SYSTEM.md, "Map markers"). `path: 0` is
+// google.maps.SymbolPath.CIRCLE, inlined because these are built at module
+// scope, before the Maps script (and so `google.maps`) is guaranteed to
+// exist yet.
+const SUBMITTED_ICON: google.maps.Symbol = {
+  path: 0,
+  scale: 6,
+  fillColor: colors.brandTerracotta,
   fillOpacity: 1,
-  strokeColor: "#FFFFFF",
+  strokeColor: colors.surfaceCard,
   strokeWeight: 2,
 };
+
+// Google result: a hollow "unclaimed/preview" dot - deliberately quieter
+// than both terracotta (your data) and sage (a cluster of your data).
+const GOOGLE_RESULT_ICON: google.maps.Symbol = {
+  path: 0,
+  scale: 5,
+  fillColor: colors.surfaceCard,
+  fillOpacity: 1,
+  strokeColor: colors.ink300,
+  strokeWeight: 2,
+};
+
+function clusterRenderer(fillColor: string, textColor: string): Renderer {
+  return {
+    render: ({ count, position }) => {
+      const size = Math.min(48, Math.max(28, 24 + Math.log2(count) * 6));
+      return new google.maps.Marker({
+        position,
+        icon: {
+          path: 0,
+          scale: size / 2,
+          fillColor,
+          fillOpacity: 1,
+          strokeColor: colors.surfaceCard,
+          strokeWeight: 2,
+        },
+        label: { text: String(count), color: textColor, fontSize: "12px", fontFamily: "Figtree_600SemiBold" },
+        zIndex: 1000 + count,
+      });
+    },
+  };
+}
+
+const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.sage500, colors.surfaceCard);
+const GOOGLE_CLUSTER_RENDERER = clusterRenderer(colors.surfaceCard, colors.ink600);
 
 // Dynamic clustering (ADR-0002 correction): react-native-maps has no web
 // implementation, so web gets its own Google Maps integration here while
@@ -30,11 +66,13 @@ function ClusteredMarkers({
   listings,
   kind,
   icon,
+  renderer,
   onMarkerPress,
 }: {
   listings: MapListing[];
   kind: MarkerKind;
-  icon?: google.maps.Symbol;
+  icon: google.maps.Symbol;
+  renderer: Renderer;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
 }) {
   const map = useMap();
@@ -55,13 +93,13 @@ function ClusteredMarkers({
       return marker;
     });
 
-    clustererRef.current = new MarkerClusterer({ map, markers });
+    clustererRef.current = new MarkerClusterer({ map, markers, renderer });
 
     return () => {
       clustererRef.current?.clearMarkers();
       markers.forEach((marker) => marker.setMap(null));
     };
-  }, [map, listings, kind, icon, onMarkerPress]);
+  }, [map, listings, kind, icon, renderer, onMarkerPress]);
 
   return null;
 }
@@ -96,9 +134,21 @@ export default function MapView({
           clickableIcons={interactive}
           keyboardShortcuts={interactive}
         >
-          <ClusteredMarkers listings={listings} kind="submitted" onMarkerPress={onMarkerPress} />
+          <ClusteredMarkers
+            listings={listings}
+            kind="submitted"
+            icon={SUBMITTED_ICON}
+            renderer={SUBMITTED_CLUSTER_RENDERER}
+            onMarkerPress={onMarkerPress}
+          />
           {googleResults && (
-            <ClusteredMarkers listings={googleResults} kind="google" icon={GOOGLE_RESULT_ICON} onMarkerPress={onMarkerPress} />
+            <ClusteredMarkers
+              listings={googleResults}
+              kind="google"
+              icon={GOOGLE_RESULT_ICON}
+              renderer={GOOGLE_CLUSTER_RENDERER}
+              onMarkerPress={onMarkerPress}
+            />
           )}
         </GoogleMap>
       </APIProvider>

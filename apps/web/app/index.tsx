@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { MagnifyingGlass, PencilSimple } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import AuthButton from "../AuthButton";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
+import { colors, fonts, radius, spacing, tracking } from "../theme";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 
@@ -88,16 +90,20 @@ export default function Home() {
       </View>
 
       <View style={styles.hero}>
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={submitSearch}
-          placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-        />
+        <View style={styles.searchBar}>
+          <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
+          <TextInput
+            style={styles.searchInput}
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={submitSearch}
+            placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
+            placeholderTextColor={colors.ink300}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+        </View>
 
         <View style={styles.locationRow}>
           <Text style={styles.locationPrefix}>in </Text>
@@ -110,10 +116,12 @@ export default function Home() {
               onBlur={submitLocationEdit}
               autoFocus
               placeholder="City, State"
+              placeholderTextColor={colors.ink300}
             />
           ) : (
-            <Pressable onPress={startEditingLocation} hitSlop={8}>
-              <Text style={styles.locationLink}>{locationLabel} &#9998;</Text>
+            <Pressable style={styles.locationLinkRow} onPress={startEditingLocation} hitSlop={8}>
+              <Text style={styles.locationLink}>{locationLabel}</Text>
+              <PencilSimple size={13} weight="bold" color={colors.ink600} />
             </Pressable>
           )}
         </View>
@@ -136,7 +144,7 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surfaceBg,
   },
   topBar: {
     position: "absolute",
@@ -144,35 +152,45 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingTop: 56,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
   wordmark: {
-    fontSize: 20,
-    fontWeight: "700",
+    fontFamily: fonts.display,
+    letterSpacing: tracking.display,
+    fontSize: 22,
+    color: colors.ink900,
   },
   hero: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 16,
+    paddingHorizontal: spacing.xl,
+    gap: spacing.lg,
   },
-  searchInput: {
-    backgroundColor: "#fff",
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceCard,
     borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 999,
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    fontSize: 17,
-    shadowColor: "#000",
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md + 4,
+    shadowColor: colors.ink900,
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
+  },
+  searchInput: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 17,
+    color: colors.ink900,
   },
   locationRow: {
     flexDirection: "row",
@@ -180,25 +198,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   locationPrefix: {
+    fontFamily: fonts.body,
     fontSize: 15,
-    color: "#333",
+    color: colors.ink600,
+  },
+  locationLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
   },
   locationLink: {
+    fontFamily: fonts.bodySemibold,
     fontSize: 15,
-    fontWeight: "600",
-    color: "#333",
-    textDecorationLine: "underline",
+    color: colors.ink900,
   },
   locationInput: {
+    fontFamily: fonts.bodySemibold,
     fontSize: 15,
-    fontWeight: "600",
+    color: colors.ink900,
     borderBottomWidth: 1,
-    borderBottomColor: "#999",
+    borderBottomColor: colors.ink300,
     minWidth: 140,
     textAlign: "center",
   },
   error: {
-    color: "red",
+    color: colors.voteDown,
+    fontFamily: fonts.body,
     fontSize: 12,
     textAlign: "center",
   },
@@ -206,19 +231,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
-    gap: 10,
-    marginTop: 8,
+    gap: spacing.sm + 2,
+    marginTop: spacing.xs,
   },
   chip: {
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    backgroundColor: `${colors.sage500}2E`,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
   },
   chipText: {
+    fontFamily: fonts.bodySemibold,
     fontSize: 14,
-    fontWeight: "600",
+    color: colors.sage700,
   },
 });

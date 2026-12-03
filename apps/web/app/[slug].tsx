@@ -11,6 +11,7 @@ import PlaceSearchBar from "../PlaceSearchBar";
 import AddLocationModal from "../AddLocationModal";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
 import { searchPlacesByText } from "../places";
+import { colors, fonts, spacing, tracking } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
 type Listings = Awaited<ReturnType<typeof trpc.listing.listByCommunity.query>>;
@@ -150,20 +151,22 @@ export default function CommunityScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surfaceBg,
   },
   centered: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   notFoundText: {
+    fontFamily: fonts.body,
     fontSize: 16,
+    color: colors.ink900,
   },
   link: {
-    color: "#0a66c2",
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracotta,
   },
   header: {
     position: "absolute",
@@ -171,11 +174,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingTop: 56,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    backgroundColor: "rgba(255,255,255,0.96)",
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+    backgroundColor: `${colors.surfaceCard}F5`,
     borderBottomWidth: 1,
-    borderBottomColor: "#eee",
+    borderBottomColor: colors.surfaceBorder,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -185,14 +188,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   breadcrumbMuted: {
+    fontFamily: fonts.bodySemibold,
     fontSize: 16,
-    color: "#888",
-    fontWeight: "600",
+    color: colors.ink600,
   },
   breadcrumbActive: {
-    fontSize: 16,
-    color: "#111",
-    fontWeight: "700",
+    fontFamily: fonts.display,
+    letterSpacing: tracking.display,
+    fontSize: 18,
+    color: colors.ink900,
   },
   gearSlot: {
     position: "absolute",
@@ -206,7 +210,7 @@ const styles = StyleSheet.create({
     right: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: spacing.sm + 2,
   },
   searchColumn: {
     flex: 1,

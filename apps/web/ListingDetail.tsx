@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { CaretDown, CaretUp, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
+import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 export interface ListingDetailProps {
   listing: ListingWithLocation | null;
@@ -82,27 +84,29 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
           <View style={styles.headerRow}>
             <Text style={styles.title}>{listing.location.name}</Text>
             <Pressable onPress={onClose} hitSlop={8}>
-              <Text style={styles.close}>✕</Text>
+              <X size={18} weight="bold" color={colors.ink600} />
             </Pressable>
           </View>
           {listing.location.address && <Text style={styles.address}>{listing.location.address}</Text>}
 
           <View style={styles.voteRow}>
-            <Pressable
-              style={[styles.voteButton, myVote === 1 && styles.voteButtonActive]}
-              onPress={() => castVote(1)}
-              disabled={!user}
-            >
-              <Text style={styles.voteButtonText}>▲</Text>
-            </Pressable>
-            <Text style={styles.score}>{localScore}</Text>
-            <Pressable
-              style={[styles.voteButton, myVote === -1 && styles.voteButtonActive]}
-              onPress={() => castVote(-1)}
-              disabled={!user}
-            >
-              <Text style={styles.voteButtonText}>▼</Text>
-            </Pressable>
+            <View style={styles.voteStepper}>
+              <Pressable
+                style={[styles.voteButton, myVote === 1 && styles.voteButtonUpActive]}
+                onPress={() => castVote(1)}
+                disabled={!user}
+              >
+                <CaretUp size={16} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
+              </Pressable>
+              <Text style={styles.score}>{localScore}</Text>
+              <Pressable
+                style={[styles.voteButton, myVote === -1 && styles.voteButtonDownActive]}
+                onPress={() => castVote(-1)}
+                disabled={!user}
+              >
+                <CaretDown size={16} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
+              </Pressable>
+            </View>
             {!user && <Text style={styles.loginHint}>Log in to vote</Text>}
           </View>
 
@@ -110,13 +114,13 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
 
           <Text style={styles.sectionHeading}>Comments</Text>
           {commentsLoading ? (
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.brandTerracotta} />
           ) : (
             <ScrollView style={styles.commentsList}>
               {comments.length === 0 && <Text style={styles.meta}>No comments yet.</Text>}
               {comments.map((c) => (
                 <View key={c.id} style={styles.commentRow}>
-                  <Text>{c.body}</Text>
+                  <Text style={styles.commentText}>{c.body}</Text>
                 </View>
               ))}
             </ScrollView>
@@ -127,6 +131,7 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
               <TextInput
                 style={styles.commentInput}
                 placeholder="Add a comment..."
+                placeholderTextColor={colors.ink300}
                 value={commentBody}
                 onChangeText={setCommentBody}
               />
@@ -150,18 +155,23 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
+    backgroundColor: "rgba(51,44,38,0.4)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 16,
+    padding: spacing.lg,
   },
   panel: {
     width: "100%",
     maxWidth: 420,
     maxHeight: "80%",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card,
+    padding: spacing.lg,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   headerRow: {
     flexDirection: "row",
@@ -169,96 +179,113 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   title: {
-    fontSize: 18,
-    fontWeight: "700",
+    fontFamily: fonts.display,
+    letterSpacing: tracking.display,
+    fontSize: 20,
+    color: colors.ink900,
     flexShrink: 1,
   },
-  close: {
-    fontSize: 16,
-    color: "#888",
-    paddingLeft: 12,
-  },
   address: {
-    color: "#666",
-    marginTop: 4,
+    fontFamily: fonts.body,
+    color: colors.ink600,
+    marginTop: spacing.xs,
   },
   voteRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
-    gap: 8,
+    marginTop: spacing.md,
+    gap: spacing.sm,
+  },
+  voteStepper: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
   },
   voteButton: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: spacing.xs,
   },
-  voteButtonActive: {
-    backgroundColor: "#222",
-    borderColor: "#222",
+  voteButtonUpActive: {
+    backgroundColor: `${colors.voteUp}1F`,
+    borderRadius: radius.pill,
   },
-  voteButtonText: {
-    fontSize: 14,
+  voteButtonDownActive: {
+    backgroundColor: `${colors.voteDown}1F`,
+    borderRadius: radius.pill,
   },
   score: {
-    fontWeight: "600",
-    minWidth: 24,
+    fontFamily: fonts.bodySemibold,
+    color: colors.ink900,
+    minWidth: 20,
     textAlign: "center",
   },
   loginHint: {
-    color: "#888",
+    fontFamily: fonts.body,
+    color: colors.ink300,
     fontSize: 12,
-    marginLeft: 8,
+    marginLeft: spacing.xs,
   },
   sectionHeading: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#555",
-    marginTop: 16,
-    marginBottom: 6,
+    fontFamily: fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: tracking.caption,
+    color: colors.ink600,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm - 2,
+    textTransform: "uppercase",
   },
   commentsList: {
     maxHeight: 180,
   },
   commentRow: {
-    paddingVertical: 6,
+    paddingVertical: spacing.sm - 2,
     borderBottomWidth: 1,
-    borderBottomColor: "#eee",
+    borderBottomColor: colors.surfaceBorder,
+  },
+  commentText: {
+    fontFamily: fonts.body,
+    color: colors.ink900,
   },
   commentForm: {
     flexDirection: "row",
-    marginTop: 10,
-    gap: 8,
+    marginTop: spacing.sm + 2,
+    gap: spacing.sm,
   },
   commentInput: {
     flex: 1,
+    fontFamily: fonts.body,
+    color: colors.ink900,
     borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
   },
   submitButton: {
-    backgroundColor: "#222",
-    borderRadius: 8,
-    paddingHorizontal: 14,
+    backgroundColor: colors.brandTerracotta,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg,
     justifyContent: "center",
   },
   submitButtonDisabled: {
     opacity: 0.4,
   },
   submitButtonText: {
-    color: "#fff",
-    fontWeight: "600",
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
   },
   meta: {
-    color: "#888",
+    fontFamily: fonts.body,
+    color: colors.ink300,
     fontSize: 12,
   },
   error: {
-    color: "red",
-    marginTop: 8,
+    fontFamily: fonts.body,
+    color: colors.voteDown,
+    marginTop: spacing.sm,
   },
 });
