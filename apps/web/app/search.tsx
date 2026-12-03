@@ -93,28 +93,30 @@ export default function Search() {
           </Pressable>
           <AuthButton user={user} onAuthChange={setUser} />
         </View>
-        <View style={styles.searchBar}>
-          <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
-          <TextInput
-            style={styles.input}
-            placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-            placeholderTextColor={colors.ink300}
-            value={query}
-            onChangeText={setQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+        <View style={styles.headerInner}>
+          <View style={styles.searchBar}>
+            <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
+            <TextInput
+              style={styles.input}
+              placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
+              placeholderTextColor={colors.ink300}
+              value={query}
+              onChangeText={setQuery}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          {loading && <ActivityIndicator style={styles.spinner} color={colors.brandTerracotta} />}
+          {error && <Text style={styles.error}>{error}</Text>}
+          {result && (
+            <Text style={styles.subheading}>
+              {result.op === "intersection" ? "Intersection" : "Union"} of{" "}
+              {result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"}
+              {" · "}
+              {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
+            </Text>
+          )}
         </View>
-        {loading && <ActivityIndicator style={styles.spinner} color={colors.brandTerracotta} />}
-        {error && <Text style={styles.error}>{error}</Text>}
-        {result && (
-          <Text style={styles.subheading}>
-            {result.op === "intersection" ? "Intersection" : "Union"} of{" "}
-            {result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"}
-            {" · "}
-            {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
-          </Text>
-        )}
       </View>
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
@@ -132,9 +134,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingTop: 56,
+    paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
     backgroundColor: `${colors.surfaceCard}F5`,
     borderBottomWidth: 1,
     borderBottomColor: colors.surfaceBorder,
@@ -143,7 +145,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  headerInner: {
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
   },
   backButtonRow: {
     flexDirection: "row",

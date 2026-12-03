@@ -89,50 +89,52 @@ export default function Home() {
         <AuthButton user={user} onAuthChange={setUser} />
       </View>
 
-      <View style={styles.hero}>
-        <View style={styles.searchBar}>
-          <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
-          <TextInput
-            style={styles.searchInput}
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={submitSearch}
-            placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-            placeholderTextColor={colors.ink300}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-        </View>
-
-        <View style={styles.locationRow}>
-          <Text style={styles.locationPrefix}>in </Text>
-          {editingLocation ? (
+      <View style={styles.hero} pointerEvents="box-none">
+        <View style={styles.heroInner}>
+          <View style={styles.searchBar}>
+            <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
             <TextInput
-              style={styles.locationInput}
-              value={locationInput}
-              onChangeText={setLocationInput}
-              onSubmitEditing={submitLocationEdit}
-              onBlur={submitLocationEdit}
-              autoFocus
-              placeholder="City, State"
+              style={styles.searchInput}
+              value={query}
+              onChangeText={setQuery}
+              onSubmitEditing={submitSearch}
+              placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
               placeholderTextColor={colors.ink300}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
             />
-          ) : (
-            <Pressable style={styles.locationLinkRow} onPress={startEditingLocation} hitSlop={8}>
-              <Text style={styles.locationLink}>{locationLabel}</Text>
-              <PencilSimple size={13} weight="bold" color={colors.ink600} />
-            </Pressable>
-          )}
-        </View>
-        {locationError && <Text style={styles.error}>{locationError}</Text>}
+          </View>
 
-        <View style={styles.chipCloud}>
-          {communities.map((c) => (
-            <Pressable key={c.id} style={styles.chip} onPress={() => router.push(`/${c.slug}`)}>
-              <Text style={styles.chipText}>{c.name}</Text>
-            </Pressable>
-          ))}
+          <View style={styles.locationRow}>
+            <Text style={styles.locationPrefix}>in </Text>
+            {editingLocation ? (
+              <TextInput
+                style={styles.locationInput}
+                value={locationInput}
+                onChangeText={setLocationInput}
+                onSubmitEditing={submitLocationEdit}
+                onBlur={submitLocationEdit}
+                autoFocus
+                placeholder="City, State"
+                placeholderTextColor={colors.ink300}
+              />
+            ) : (
+              <Pressable style={styles.locationLinkRow} onPress={startEditingLocation} hitSlop={8}>
+                <Text style={styles.locationLink}>{locationLabel}</Text>
+                <PencilSimple size={13} weight="bold" color={colors.ink600} />
+              </Pressable>
+            )}
+          </View>
+          {locationError && <Text style={styles.error}>{locationError}</Text>}
+
+          <View style={styles.chipCloud}>
+            {communities.map((c) => (
+              <Pressable key={c.id} style={styles.chip} onPress={() => router.push(`/${c.slug}`)}>
+                <Text style={styles.chipText}>{c.name}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
       </View>
 
@@ -151,9 +153,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingTop: 56,
+    paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -161,19 +163,25 @@ const styles = StyleSheet.create({
   wordmark: {
     fontFamily: fonts.display,
     letterSpacing: tracking.display,
-    fontSize: 22,
+    fontSize: 20,
     color: colors.ink900,
   },
   hero: {
     flex: 1,
     justifyContent: "center",
+    alignItems: "center",
     paddingHorizontal: spacing.xl,
+  },
+  heroInner: {
+    width: "100%",
+    maxWidth: 560,
     gap: spacing.lg,
   },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
+    width: "100%",
     backgroundColor: colors.surfaceCard,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,

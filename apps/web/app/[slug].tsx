@@ -11,7 +11,7 @@ import PlaceSearchBar from "../PlaceSearchBar";
 import AddLocationModal from "../AddLocationModal";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
 import { searchPlacesByText } from "../places";
-import { colors, fonts, spacing, tracking } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
 type Listings = Awaited<ReturnType<typeof trpc.listing.listByCommunity.query>>;
@@ -124,12 +124,13 @@ export default function CommunityScreen() {
         <AuthButton user={user} onAuthChange={setUser} />
       </View>
 
-      <View style={styles.gearSlot}>
+      <View style={styles.fabColumn}>
         <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
+        {community && <AddLocationModal communityId={community.id} communityName={community.name} user={user} onAdded={refresh} />}
       </View>
 
-      <View style={styles.bottomBar}>
-        <View style={styles.searchColumn}>
+      <View style={styles.searchBarSlot}>
+        <View style={styles.searchBarInner}>
           {community && (
             <PlaceSearchBar
               communityId={community.id}
@@ -140,7 +141,6 @@ export default function CommunityScreen() {
             />
           )}
         </View>
-        {community && <AddLocationModal communityId={community.id} communityName={community.name} user={user} onAdded={refresh} />}
       </View>
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
@@ -173,9 +173,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingTop: 56,
+    paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
     backgroundColor: `${colors.surfaceCard}F5`,
     borderBottomWidth: 1,
     borderBottomColor: colors.surfaceBorder,
@@ -192,27 +192,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink600,
   },
+  // Same family/size as the "oft.io" prefix, distinguished only by color -
+  // Fraunces at this size, inline next to a sans-serif prefix, read as
+  // mismatched rather than distinctive; it has more room to work in
+  // ListingDetail's title instead.
   breadcrumbActive: {
-    fontFamily: fonts.display,
-    letterSpacing: tracking.display,
-    fontSize: 18,
+    fontFamily: fonts.bodySemibold,
+    fontSize: 16,
     color: colors.ink900,
   },
-  gearSlot: {
+  fabColumn: {
     position: "absolute",
-    bottom: 24 + 52 + 10,
-    right: 16,
-  },
-  bottomBar: {
-    position: "absolute",
-    bottom: 24,
-    left: 16,
-    right: 16,
-    flexDirection: "row",
-    alignItems: "center",
+    left: spacing.lg,
+    bottom: spacing.xl,
     gap: spacing.sm + 2,
+    alignItems: "center",
   },
-  searchColumn: {
-    flex: 1,
+  searchBarSlot: {
+    position: "absolute",
+    bottom: spacing.xl,
+    left: spacing.lg + 44 + spacing.sm + 2 + spacing.lg,
+    right: spacing.lg,
+  },
+  searchBarInner: {
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
   },
 });

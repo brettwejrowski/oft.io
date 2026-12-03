@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { APIProvider, Map as GoogleMap, useMap } from "@vis.gl/react-google-maps";
 import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
 import { StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import type { MapListing, MapViewProps, MarkerKind } from "./Map.types";
 import { colors } from "./theme";
 
@@ -11,25 +12,27 @@ const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 // Map markers (docs/design/DESIGN_SYSTEM.md, "Map markers"). `path: 0` is
 // google.maps.SymbolPath.CIRCLE, inlined because these are built at module
 // scope, before the Maps script (and so `google.maps`) is guaranteed to
-// exist yet.
+// exist yet. Sizes bumped up from the spec's original 12px/10px - against
+// real map tiles (full of Google's own colorful POI icons) those read as
+// nearly invisible; verified these larger sizes in the running app.
 const SUBMITTED_ICON: google.maps.Symbol = {
   path: 0,
-  scale: 6,
+  scale: 9,
   fillColor: colors.brandTerracotta,
   fillOpacity: 1,
   strokeColor: colors.surfaceCard,
-  strokeWeight: 2,
+  strokeWeight: 2.5,
 };
 
 // Google result: a hollow "unclaimed/preview" dot - deliberately quieter
 // than both terracotta (your data) and sage (a cluster of your data).
 const GOOGLE_RESULT_ICON: google.maps.Symbol = {
   path: 0,
-  scale: 5,
+  scale: 7,
   fillColor: colors.surfaceCard,
   fillOpacity: 1,
   strokeColor: colors.ink300,
-  strokeWeight: 2,
+  strokeWeight: 2.5,
 };
 
 function clusterRenderer(fillColor: string, textColor: string): Renderer {
@@ -131,6 +134,11 @@ export default function MapView({
           gestureHandling={interactive ? "greedy" : "none"}
           disableDefaultUI={!interactive}
           zoomControl={interactive}
+          // Google's own map-type toggle ("Map"/"Satellite" text) and the
+          // street-view pegman both visually collided with our own header/
+          // FAB chrome - neither adds enough value here to keep.
+          mapTypeControl={false}
+          streetViewControl={false}
           clickableIcons={interactive}
           keyboardShortcuts={interactive}
         >
@@ -152,7 +160,14 @@ export default function MapView({
           )}
         </GoogleMap>
       </APIProvider>
-      {faded && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fadeOverlay]} />}
+      {faded && (
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(255,255,255,0.6)", "rgba(255,255,255,0.93)", "rgba(255,255,255,0.75)"]}
+          locations={[0, 0.55, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
     </View>
   );
 }
@@ -161,8 +176,5 @@ const styles = StyleSheet.create({
   container: {
     width: "100%",
     height: "100%",
-  },
-  fadeOverlay: {
-    backgroundColor: "rgba(255,255,255,0.7)",
   },
 });

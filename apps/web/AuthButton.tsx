@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { UserCircle } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { colors, fonts, radius, spacing } from "./theme";
 
@@ -127,22 +128,34 @@ export default function AuthButton({ user, onAuthChange }: AuthButtonProps) {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   if (user) {
     return (
-      <View style={styles.loggedInRow}>
-        <Text style={styles.name}>{user.displayName}</Text>
-        <Pressable
-          style={styles.logoutButton}
-          onPress={() => {
-            fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" })
-              .then(() => onAuthChange(null))
-              .catch((err) => setError(String(err)));
-          }}
-        >
-          <Text style={styles.logoutText}>Log out</Text>
+      <>
+        <Pressable style={styles.avatarButton} onPress={() => setMenuOpen(true)}>
+          <UserCircle size={26} weight="bold" color={colors.ink900} />
         </Pressable>
-      </View>
+        <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+          <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
+            <View style={styles.menu}>
+              <Text style={styles.menuName}>{user.displayName}</Text>
+              <Pressable
+                onPress={() => {
+                  fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" })
+                    .then(() => {
+                      setMenuOpen(false);
+                      onAuthChange(null);
+                    })
+                    .catch((err) => setError(String(err)));
+                }}
+              >
+                <Text style={styles.menuLogout}>Log out</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+      </>
     );
   }
 
@@ -181,26 +194,40 @@ export default function AuthButton({ user, onAuthChange }: AuthButtonProps) {
 }
 
 const styles = StyleSheet.create({
-  loggedInRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  name: {
-    fontFamily: fonts.bodySemibold,
-    color: colors.ink900,
-  },
-  logoutButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
+  avatarButton: {
+    width: 36,
+    height: 36,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  logoutText: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 12,
+  menuBackdrop: {
+    flex: 1,
+  },
+  menu: {
+    position: "absolute",
+    top: 56,
+    right: spacing.lg,
+    minWidth: 160,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card - 4,
+    padding: spacing.md,
+    gap: spacing.sm + 2,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  menuName: {
+    fontFamily: fonts.body,
+    fontSize: 14,
     color: colors.ink900,
+  },
+  menuLogout: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 13,
+    color: colors.brandTerracottaDeep,
   },
   devForm: {
     flexDirection: "row",

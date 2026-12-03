@@ -78,7 +78,7 @@ export default function AddLocationModal({ communityId, communityName, user, onA
   return (
     <>
       <Pressable style={styles.fab} onPress={() => setOpen(true)}>
-        <Plus size={24} weight="bold" color={colors.surfaceCard} />
+        <Plus size={20} weight="bold" color={colors.surfaceCard} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
@@ -142,8 +142,8 @@ export default function AddLocationModal({ communityId, communityName, user, onA
 
 const styles = StyleSheet.create({
   fab: {
-    width: 52,
-    height: 52,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.brandTerracotta,
     alignItems: "center",
