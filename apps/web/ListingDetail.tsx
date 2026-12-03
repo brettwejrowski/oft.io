@@ -264,6 +264,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.input,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.sm,
+    outlineWidth: 0,
   },
   submitButton: {
     backgroundColor: colors.brandTerracotta,

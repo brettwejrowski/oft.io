@@ -1,5 +1,5 @@
 import ClusteredMapView from "react-native-map-clustering";
-import { Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import { Marker, PROVIDER_GOOGLE, type MapPressEvent } from "react-native-maps";
 import type { MapViewProps } from "./Map.types";
 
 // Native half of the platform split (see Map.web.tsx) - react-native-maps
@@ -11,6 +11,7 @@ export default function MapView({
   googleResults,
   initialRegion,
   onMarkerPress,
+  onMapPress,
   interactive = true,
 }: MapViewProps) {
   return (
@@ -27,6 +28,11 @@ export default function MapView({
       zoomEnabled={interactive}
       rotateEnabled={interactive}
       pitchEnabled={interactive}
+      onPress={
+        onMapPress
+          ? (e: MapPressEvent) => onMapPress({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })
+          : undefined
+      }
     >
       {listings.map((listing) => (
         <Marker

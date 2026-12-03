@@ -15,6 +15,11 @@ export interface MapViewProps {
   googleResults?: MapListing[];
   initialRegion: { lat: number; lng: number };
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
+  // Fires on a click/tap anywhere on the map background (not on a
+  // marker - those go through onMarkerPress instead). Only meaningful
+  // when the caller is in some "pick a location" mode; pass undefined
+  // the rest of the time rather than always wiring a handler.
+  onMapPress?: (coords: { lat: number; lng: number }) => void;
   // false disables pan/zoom/click - used for the home page's decorative
   // backdrop map, which isn't meant to be explored.
   interactive?: boolean;

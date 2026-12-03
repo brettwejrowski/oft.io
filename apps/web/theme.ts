@@ -24,6 +24,12 @@ export const lightColors = {
   surfaceBorder: "#E8E1D9",
   voteUp: "#7A9E6E",
   voteDown: "#C97C72",
+  // Dedicated, more saturated/darker marker colors - distinct from the
+  // softer brand.terracotta/sage.500 used in UI chrome. Against real map
+  // tiles (full of Google's own red/orange/green POI icons and green
+  // parks), the softer brand tones blended in rather than standing out.
+  mapMarker: "#C2410C",
+  mapCluster: "#2F6B5A",
 } as const;
 
 export const darkColors = {

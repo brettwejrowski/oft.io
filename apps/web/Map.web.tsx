@@ -18,10 +18,13 @@ const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const SUBMITTED_ICON: google.maps.Symbol = {
   path: 0,
   scale: 9,
-  fillColor: colors.brandTerracotta,
+  fillColor: colors.mapMarker,
   fillOpacity: 1,
-  strokeColor: colors.surfaceCard,
-  strokeWeight: 2.5,
+  // A dark outline reads as more "graphic"/higher-contrast against real
+  // map tiles than the white halo other markers use - softer brand
+  // colors with a white border were blending into Google's own palette.
+  strokeColor: colors.ink900,
+  strokeWeight: 2,
 };
 
 // Google result: a hollow "unclaimed/preview" dot - deliberately quieter
@@ -56,7 +59,7 @@ function clusterRenderer(fillColor: string, textColor: string): Renderer {
   };
 }
 
-const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.sage500, colors.surfaceCard);
+const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.mapCluster, colors.surfaceCard);
 const GOOGLE_CLUSTER_RENDERER = clusterRenderer(colors.surfaceCard, colors.ink600);
 
 // Dynamic clustering (ADR-0002 correction): react-native-maps has no web
@@ -112,6 +115,7 @@ export default function MapView({
   googleResults,
   initialRegion,
   onMarkerPress,
+  onMapPress,
   interactive = true,
   faded = false,
 }: MapViewProps) {
@@ -141,6 +145,17 @@ export default function MapView({
           streetViewControl={false}
           clickableIcons={interactive}
           keyboardShortcuts={interactive}
+          onClick={
+            onMapPress
+              ? (e) => {
+                  // Skip clicks on a Google POI icon (detail.placeId set) -
+                  // those are "select an existing labeled place," not
+                  // "pick an empty spot," and should fall through to
+                  // Google's own default info-window behavior instead.
+                  if (e.detail.latLng && !e.detail.placeId) onMapPress(e.detail.latLng);
+                }
+              : undefined
+          }
         >
           <ClusteredMarkers
             listings={listings}

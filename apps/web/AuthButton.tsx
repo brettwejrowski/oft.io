@@ -244,6 +244,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.ink900,
     width: 100,
+    outlineWidth: 0,
   },
   devButton: {
     backgroundColor: colors.brandTerracotta,
