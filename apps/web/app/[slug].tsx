@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import AuthButton from "../AuthButton";
-import SaveSpotFlow from "../SaveSpotFlow";
 import ListingDetail from "../ListingDetail";
+import PlaceSearchBar from "../PlaceSearchBar";
+import AddLocationModal from "../AddLocationModal";
+import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
+import { searchPlacesByText } from "../places";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
 type Listings = Awaited<ReturnType<typeof trpc.listing.listByCommunity.query>>;
@@ -16,18 +19,20 @@ type Listing = Listings[number];
 // Matches app/index.tsx's seed-data fallback.
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 
-// The per-community page (the slug in the URL *is* the "what am I looking
-// at" answer the user asked for): a full-bleed map of just this
-// Community's Listings, with a floating header carrying its name/
-// description and a Save-spot flow scoped to this one Community.
+// The per-community page. Header is just "oft.io > {Community}" + account
+// (per the sketch - no inline save-flow or description anymore). Bottom
+// chrome: an always-visible Google-Places search bar for adding a place,
+// a "+" for manual entry, and a gear for view settings (currently just the
+// "show Google results" toggle, with room reserved for future filters).
 export default function CommunityScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [community, setCommunity] = useState<Community>(null);
   const [listings, setListings] = useState<Listings>([]);
-  const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  const [viewSettings, setViewSettings] = useState<ViewSettings>(DEFAULT_VIEW_SETTINGS);
+  const [googleResults, setGoogleResults] = useState<MapListing[]>([]);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -35,7 +40,6 @@ export default function CommunityScreen() {
 
   const refresh = useCallback(() => {
     if (!slug) return;
-    setLoading(true);
     setNotFound(false);
     trpc.community.bySlug
       .query({ slug })
@@ -48,8 +52,7 @@ export default function CommunityScreen() {
         return trpc.listing.listByCommunity.query({ communityId: found.id });
       })
       .then((l) => setListings(l ?? []))
-      .catch(() => setNotFound(true))
-      .finally(() => setLoading(false));
+      .catch(() => setNotFound(true));
   }, [slug]);
 
   useEffect(() => {
@@ -68,9 +71,23 @@ export default function CommunityScreen() {
     return { lat, lng };
   }, [mapListings]);
 
+  // Live Google Places results for the community's name - off by default
+  // (ViewSettingsButton), fetched once per toggle-on against the current
+  // map center rather than continuously re-searching while panning.
+  useEffect(() => {
+    if (!viewSettings.showGoogleResults || !community) {
+      setGoogleResults([]);
+      return;
+    }
+    searchPlacesByText(community.name, mapCenter)
+      .then((results) => setGoogleResults(results.map((r) => ({ id: `google:${r.id}`, name: r.name, lat: r.lat, lng: r.lng }))))
+      .catch(() => setGoogleResults([]));
+  }, [viewSettings.showGoogleResults, community, mapCenter]);
+
   const handleMarkerPress = useCallback(
-    (mapListing: MapListing) => {
-      setSelectedListing(listings.find((l) => l.id === mapListing.id) ?? null);
+    (marker: MapListing, kind: "submitted" | "google") => {
+      if (kind === "google") return; // adding a Google result directly is a future enhancement
+      setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
     },
     [listings],
   );
@@ -89,23 +106,40 @@ export default function CommunityScreen() {
   return (
     <View style={styles.container}>
       <View style={StyleSheet.absoluteFill}>
-        <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
+        <MapView
+          listings={mapListings}
+          googleResults={viewSettings.showGoogleResults ? googleResults : undefined}
+          initialRegion={mapCenter}
+          onMarkerPress={handleMarkerPress}
+        />
       </View>
 
-      <View style={styles.floatingHeader}>
-        <View style={styles.headerTopRow}>
-          <Pressable onPress={() => router.push("/")} hitSlop={8}>
-            <Text style={styles.backButton}>{"‹"} All communities</Text>
-          </Pressable>
-          <AuthButton user={user} onAuthChange={setUser} />
+      <View style={styles.header}>
+        <Pressable onPress={() => router.push("/")} hitSlop={8} style={styles.breadcrumb}>
+          <Text style={styles.breadcrumbMuted}>oft.io</Text>
+          <Text style={styles.breadcrumbMuted}> {"›"} </Text>
+          <Text style={styles.breadcrumbActive}>{community?.name ?? slug}</Text>
+        </Pressable>
+        <AuthButton user={user} onAuthChange={setUser} />
+      </View>
+
+      <View style={styles.gearSlot}>
+        <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
+      </View>
+
+      <View style={styles.bottomBar}>
+        <View style={styles.searchColumn}>
+          {community && (
+            <PlaceSearchBar
+              communityId={community.id}
+              communityName={community.name}
+              center={mapCenter}
+              user={user}
+              onAdded={refresh}
+            />
+          )}
         </View>
-        <Text style={styles.communityName}>{community?.name ?? slug}</Text>
-        {community?.description && <Text style={styles.communityDescription}>{community.description}</Text>}
-        <Text style={styles.count}>
-          {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
-        </Text>
-        {community && <SaveSpotFlow user={user} communities={[community]} onSaved={refresh} />}
-        {loading && <ActivityIndicator style={styles.spinner} />}
+        {community && <AddLocationModal communityId={community.id} communityName={community.name} user={user} onAdded={refresh} />}
       </View>
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
@@ -131,7 +165,7 @@ const styles = StyleSheet.create({
     color: "#0a66c2",
     fontWeight: "600",
   },
-  floatingHeader: {
+  header: {
     position: "absolute",
     top: 0,
     left: 0,
@@ -142,32 +176,39 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.96)",
     borderBottomWidth: 1,
     borderBottomColor: "#eee",
-  },
-  headerTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 8,
   },
-  backButton: {
-    color: "#0a66c2",
+  breadcrumb: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  breadcrumbMuted: {
+    fontSize: 16,
+    color: "#888",
     fontWeight: "600",
   },
-  communityName: {
-    fontSize: 24,
+  breadcrumbActive: {
+    fontSize: 16,
+    color: "#111",
     fontWeight: "700",
   },
-  communityDescription: {
-    fontSize: 14,
-    color: "#555",
-    marginTop: 2,
+  gearSlot: {
+    position: "absolute",
+    bottom: 24 + 52 + 10,
+    right: 16,
   },
-  count: {
-    fontSize: 12,
-    color: "#888",
-    marginTop: 4,
+  bottomBar: {
+    position: "absolute",
+    bottom: 24,
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
-  spinner: {
-    marginTop: 8,
+  searchColumn: {
+    flex: 1,
   },
 });

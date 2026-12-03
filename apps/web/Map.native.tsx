@@ -4,8 +4,15 @@ import type { MapViewProps } from "./Map.types";
 
 // Native half of the platform split (see Map.web.tsx) - react-native-maps
 // with the Google provider (ADR-0002), wrapped by react-native-map-clustering
-// for dynamic clustering.
-export default function MapView({ listings, initialRegion, onMarkerPress }: MapViewProps) {
+// for dynamic clustering. `faded` (the home page's decorative backdrop map)
+// isn't implemented here yet - native screens aren't this pass's focus.
+export default function MapView({
+  listings,
+  googleResults,
+  initialRegion,
+  onMarkerPress,
+  interactive = true,
+}: MapViewProps) {
   return (
     <ClusteredMapView
       style={{ flex: 1 }}
@@ -16,13 +23,26 @@ export default function MapView({ listings, initialRegion, onMarkerPress }: MapV
         latitudeDelta: 0.05,
         longitudeDelta: 0.05,
       }}
+      scrollEnabled={interactive}
+      zoomEnabled={interactive}
+      rotateEnabled={interactive}
+      pitchEnabled={interactive}
     >
       {listings.map((listing) => (
         <Marker
           key={listing.id}
           coordinate={{ latitude: listing.lat, longitude: listing.lng }}
           title={listing.name}
-          onPress={() => onMarkerPress?.(listing)}
+          onPress={() => onMarkerPress?.(listing, "submitted")}
+        />
+      ))}
+      {googleResults?.map((listing) => (
+        <Marker
+          key={listing.id}
+          coordinate={{ latitude: listing.lat, longitude: listing.lng }}
+          title={listing.name}
+          pinColor="dodgerblue"
+          onPress={() => onMarkerPress?.(listing, "google")}
         />
       ))}
     </ClusteredMapView>

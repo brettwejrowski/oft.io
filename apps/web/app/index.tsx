@@ -1,212 +1,224 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing } from "../Map.types";
 import AuthButton from "../AuthButton";
-import SaveSpotFlow from "../SaveSpotFlow";
-import ListingDetail from "../ListingDetail";
+import { forwardGeocode, reverseGeocode } from "../geocoding";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
-type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
-type Listing = SearchResult["listings"][number];
 
-const DEBOUNCE_MS = 300;
-
-// Fallback center when there's nothing to average a region from yet -
-// matches the seed data's city (see packages/db/prisma/seed.ts).
+// Portland fallback - matches the seed data (packages/db/prisma/seed.ts).
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 
-// The "I'm looking for..." flagship feature (Q5/GLOSSARY): free text like
-// "dive bars with smash burgers" resolves to an intersection of those two
-// Communities' Listings; "x or y" resolves to a union. Below the search
-// box, an empty query falls back to browsing all Communities - tapping
-// one navigates to its own URL at /[slug] (app/[slug].tsx).
+// The landing page: a hero search box over a faint, non-interactive map of
+// your (guessed, editable) location, with existing/popular communities
+// below as quick links. Submitting the search navigates to /search - the
+// combined-intersection/union results view used to live inline here, see
+// app/search.tsx.
 export default function Home() {
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<SearchResult | null>(null);
   const [communities, setCommunities] = useState<Communities>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
-  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
 
-  const mapListings: MapListing[] = useMemo(
-    () =>
-      (result?.listings ?? []).map((l) => ({
-        id: l.id,
-        name: l.location.name,
-        lat: l.location.lat,
-        lng: l.location.lng,
-      })),
-    [result],
-  );
-
-  const mapCenter = useMemo(() => {
-    if (mapListings.length === 0) return DEFAULT_CENTER;
-    const lat = mapListings.reduce((sum, l) => sum + l.lat, 0) / mapListings.length;
-    const lng = mapListings.reduce((sum, l) => sum + l.lng, 0) / mapListings.length;
-    return { lat, lng };
-  }, [mapListings]);
+  const [center, setCenter] = useState(DEFAULT_CENTER);
+  const [locationLabel, setLocationLabel] = useState("Set your location");
+  const [editingLocation, setEditingLocation] = useState(false);
+  const [locationInput, setLocationInput] = useState("");
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   useEffect(() => {
-    trpc.community.search.query({ query: "" }).then(setCommunities).catch((err) => setError(String(err)));
+    trpc.community.search.query({ query: "" }).then(setCommunities).catch(() => {});
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
   }, []);
 
-  // Extracted so SaveSpotFlow's onSaved can re-run the current search
-  // after adding a Listing, without duplicating the debounced effect below.
-  const runSearch = useCallback((q: string) => {
-    if (!q.trim()) {
-      setResult(null);
-      setError(null);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationError("Location isn't available in this browser - set it manually.");
       return;
     }
-    setLoading(true);
-    trpc.search.combine
-      .query({ query: q })
-      .then((r) => {
-        setResult(r);
-        setError(null);
-      })
-      .catch((err) => setError(String(err)))
-      .finally(() => setLoading(false));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        setCenter({ lat: latitude, lng: longitude });
+        reverseGeocode(latitude, longitude).then((result) => {
+          if (result) setLocationLabel(result.label);
+        });
+      },
+      () => setLocationError("Location permission denied - set it manually."),
+    );
   }, []);
 
-  useEffect(() => {
-    const timeout = setTimeout(() => runSearch(query), DEBOUNCE_MS);
-    return () => clearTimeout(timeout);
-  }, [query, runSearch]);
+  const submitSearch = useCallback(() => {
+    if (!query.trim()) return;
+    router.push(`/search?q=${encodeURIComponent(query)}`);
+  }, [query]);
 
-  const handleMarkerPress = useCallback(
-    (mapListing: MapListing) => {
-      const found = result?.listings.find((l) => l.id === mapListing.id) ?? null;
-      setSelectedListing(found);
-    },
-    [result],
-  );
+  const startEditingLocation = useCallback(() => {
+    setLocationInput(locationLabel === "Set your location" ? "" : locationLabel);
+    setEditingLocation(true);
+  }, [locationLabel]);
+
+  const submitLocationEdit = useCallback(() => {
+    const text = locationInput.trim();
+    setEditingLocation(false);
+    if (!text) return;
+    forwardGeocode(text).then((result) => {
+      if (result) {
+        setCenter({ lat: result.lat, lng: result.lng });
+        setLocationLabel(result.label);
+        setLocationError(null);
+      } else {
+        setLocationError(`Couldn't find "${text}"`);
+      }
+    });
+  }, [locationInput]);
 
   return (
     <View style={styles.container}>
       <View style={StyleSheet.absoluteFill}>
-        {result ? (
-          <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
-        ) : (
-          <FlatList
-            contentContainerStyle={styles.listContent}
-            data={communities}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <Pressable style={styles.row} onPress={() => router.push(`/${item.slug}`)}>
-                <Text style={styles.name}>{item.name}</Text>
-                {item.description && <Text>{item.description}</Text>}
-              </Pressable>
-            )}
-          />
-        )}
+        <MapView listings={[]} initialRegion={center} interactive={false} faded />
       </View>
 
-      <View style={styles.floatingHeader}>
-        <View style={styles.headerTopRow}>
-          <Text style={styles.heading}>oft.io</Text>
-          <AuthButton user={user} onAuthChange={setUser} />
-        </View>
+      <View style={styles.topBar}>
+        <Text style={styles.wordmark}>oft.io</Text>
+        <AuthButton user={user} onAuthChange={setUser} />
+      </View>
+
+      <View style={styles.hero}>
         <TextInput
-          style={styles.input}
-          placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
+          style={styles.searchInput}
           value={query}
           onChangeText={setQuery}
+          onSubmitEditing={submitSearch}
+          placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
           autoCapitalize="none"
           autoCorrect={false}
+          returnKeyType="search"
         />
-        <SaveSpotFlow user={user} communities={communities} onSaved={() => runSearch(query)} />
 
-        {loading && <ActivityIndicator style={styles.spinner} />}
-        {error && <Text style={styles.error}>{error}</Text>}
+        <View style={styles.locationRow}>
+          <Text style={styles.locationPrefix}>in </Text>
+          {editingLocation ? (
+            <TextInput
+              style={styles.locationInput}
+              value={locationInput}
+              onChangeText={setLocationInput}
+              onSubmitEditing={submitLocationEdit}
+              onBlur={submitLocationEdit}
+              autoFocus
+              placeholder="City, State"
+            />
+          ) : (
+            <Pressable onPress={startEditingLocation} hitSlop={8}>
+              <Text style={styles.locationLink}>{locationLabel} &#9998;</Text>
+            </Pressable>
+          )}
+        </View>
+        {locationError && <Text style={styles.error}>{locationError}</Text>}
 
-        <Text style={styles.subheading}>
-          {result
-            ? `${result.op === "intersection" ? "Intersection" : "Union"} of ${
-                result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"
-              } · ${mapListings.length} ${mapListings.length === 1 ? "place" : "places"}`
-            : "Browse communities"}
-        </Text>
+        <View style={styles.chipCloud}>
+          {communities.map((c) => (
+            <Pressable key={c.id} style={styles.chip} onPress={() => router.push(`/${c.slug}`)}>
+              <Text style={styles.chipText}>{c.name}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
-
-      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
 
       <StatusBar style="auto" />
     </View>
   );
 }
 
-const HEADER_TOP_PADDING = 56;
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#fff",
   },
-  floatingHeader: {
+  topBar: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    paddingTop: HEADER_TOP_PADDING,
+    paddingTop: 56,
     paddingHorizontal: 16,
     paddingBottom: 12,
-    backgroundColor: "rgba(255,255,255,0.96)",
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
-  },
-  headerTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
   },
-  heading: {
-    fontSize: 24,
+  wordmark: {
+    fontSize: 20,
     fontWeight: "700",
   },
-  subheading: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#555",
-    marginTop: 8,
+  hero: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 16,
   },
-  input: {
+  searchInput: {
+    backgroundColor: "#fff",
     borderWidth: 1,
     borderColor: "#ccc",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
+    borderRadius: 999,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    fontSize: 17,
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
-  spinner: {
-    marginTop: 12,
+  locationRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  // Approximate - the floating header's real height varies (SaveSpotFlow
-  // expanding, an error message appearing). Good enough for a first pass;
-  // measuring the header via onLayout would be the fix if this starts
-  // visibly clipping list content.
-  listContent: {
-    paddingTop: HEADER_TOP_PADDING + 170,
-    paddingHorizontal: 16,
+  locationPrefix: {
+    fontSize: 15,
+    color: "#333",
   },
-  row: {
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
-  },
-  name: {
+  locationLink: {
+    fontSize: 15,
     fontWeight: "600",
+    color: "#333",
+    textDecorationLine: "underline",
+  },
+  locationInput: {
+    fontSize: 15,
+    fontWeight: "600",
+    borderBottomWidth: 1,
+    borderBottomColor: "#999",
+    minWidth: 140,
+    textAlign: "center",
   },
   error: {
     color: "red",
-    marginTop: 12,
+    fontSize: 12,
+    textAlign: "center",
+  },
+  chipCloud: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 8,
+  },
+  chip: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  chipText: {
+    fontSize: 14,
+    fontWeight: "600",
   },
 });
