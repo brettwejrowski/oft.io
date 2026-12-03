@@ -1,25 +1,71 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { CaretLeft, MagnifyingGlass } from "phosphor-react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { CaretLeft } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import AuthButton from "../AuthButton";
+import CommunityPill from "../CommunityPill";
 import ListingDetail from "../ListingDetail";
-import { colors, fonts, radius, spacing, tracking } from "../theme";
+import { colors, fonts, spacing, tracking } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
 type Listing = SearchResult["listings"][number];
+type Community = SearchResult["communities"][number];
 
-const DEBOUNCE_MS = 300;
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
+// Collapse to this many pills before showing a "+N more" expand affordance -
+// a heuristic (not real layout measurement), matching the "browser address
+// bar" collapse-then-expand behavior asked for without needing onLayout
+// plumbing for a row that's rarely more than 2-3 pills long anyway.
+const COLLAPSE_THRESHOLD = 2;
+
+interface ResolvedSegment {
+  community: Community;
+  // The literal word the user typed before this pill ("with"/"and"/"or"),
+  // or null for the first pill. Mirrors packages/api/src/routers/search.ts's
+  // splitQuery, but keeps the connector instead of discarding it - that
+  // function only needs op+fragments, we also need which literal word was
+  // used, purely for display.
+  connector: string | null;
+}
+
+function fuzzyMatches(fragment: string, name: string): boolean {
+  const f = fragment.trim().toLowerCase();
+  const n = name.toLowerCase();
+  return f === n || n.includes(f) || f.includes(n);
+}
+
+function splitQueryWithConnectors(query: string): { fragments: string[]; connectors: string[] } {
+  // String.split with a capturing group interleaves the captured delimiter
+  // into the result array, which is exactly what lets us recover the
+  // literal connector words (vs. the backend, which only needs to know
+  // *that* a split happened, not what the delimiter text was).
+  const orSplit = query.split(/\b(or)\b/i);
+  const orFragments = orSplit.filter((_, i) => i % 2 === 0).map((s) => s.trim()).filter(Boolean);
+  const orConnectors = orSplit.filter((_, i) => i % 2 === 1);
+  if (orFragments.length > 1) {
+    return { fragments: orFragments, connectors: orConnectors };
+  }
+  const andSplit = query.split(/\b(with|and)\b/i);
+  const andFragments = andSplit.filter((_, i) => i % 2 === 0).map((s) => s.trim()).filter(Boolean);
+  const andConnectors = andSplit.filter((_, i) => i % 2 === 1);
+  return { fragments: andFragments.length > 0 ? andFragments : [query.trim()], connectors: andConnectors };
+}
+
+function buildQueryFromSegments(segments: ResolvedSegment[]): string {
+  return segments.map((s, i) => (i === 0 ? s.community.name : `${s.connector ?? "with"} ${s.community.name}`)).join(" ");
+}
 
 // The "I'm looking for..." flagship feature's results (Q5/GLOSSARY) -
 // reached from the home page's hero search, not inline there anymore (see
-// app/index.tsx). Same intersection/union resolution, same full-bleed-map-
-// with-floating-header treatment as a community page.
+// app/index.tsx). No search box here anymore and no "intersection"/"union"
+// jargon - the resolved Communities render as a row of pills joined by
+// whatever connector word the user actually typed, removable, clickable
+// straight through to each community's own page. A single resolved
+// Community skips this page entirely via redirect below.
 export default function Search() {
   const params = useLocalSearchParams<{ q?: string }>();
   const [query, setQuery] = useState(params.q ?? "");
@@ -28,10 +74,59 @@ export default function Search() {
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
   }, []);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setResult(null);
+      setError(null);
+      return;
+    }
+    setLoading(true);
+    trpc.search.combine
+      .query({ query })
+      .then((r) => {
+        setResult(r);
+        setError(null);
+      })
+      .catch((err) => setError(String(err)))
+      .finally(() => setLoading(false));
+  }, [query]);
+
+  // A single resolved Community doesn't need this page - it needs the
+  // community page. Fires whether the original query only ever matched
+  // one Community, or removing pills left just one.
+  useEffect(() => {
+    if (result && result.communities.length === 1) {
+      router.replace(`/${result.communities[0].slug}`);
+    }
+  }, [result]);
+
+  const resolvedSegments = useMemo<ResolvedSegment[]>(() => {
+    if (!result) return [];
+    const { fragments, connectors } = splitQueryWithConnectors(query);
+    const used = new Set<string>();
+    const segments: ResolvedSegment[] = [];
+    fragments.forEach((fragment, i) => {
+      const match = result.communities.find((c) => !used.has(c.id) && fuzzyMatches(fragment, c.name));
+      if (match) {
+        used.add(match.id);
+        segments.push({ community: match, connector: segments.length === 0 ? null : (connectors[i - 1] ?? null) });
+      }
+    });
+    // Safety net: local fragment matching should mirror the backend's, but
+    // if it ever diverges, fall back to the backend's own resolved list
+    // rather than silently dropping pills the user can see are missing.
+    if (segments.length < result.communities.length) {
+      const fallbackConnector = result.op === "union" ? "or" : "with";
+      return result.communities.map((community, i) => ({ community, connector: i === 0 ? null : fallbackConnector }));
+    }
+    return segments;
+  }, [query, result]);
 
   const mapListings: MapListing[] = useMemo(
     () =>
@@ -51,26 +146,6 @@ export default function Search() {
     return { lat, lng };
   }, [mapListings]);
 
-  useEffect(() => {
-    if (!query.trim()) {
-      setResult(null);
-      setError(null);
-      return;
-    }
-    setLoading(true);
-    const timeout = setTimeout(() => {
-      trpc.search.combine
-        .query({ query })
-        .then((r) => {
-          setResult(r);
-          setError(null);
-        })
-        .catch((err) => setError(String(err)))
-        .finally(() => setLoading(false));
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(timeout);
-  }, [query]);
-
   const handleMarkerPress = useCallback(
     (mapListing: MapListing) => {
       const found = result?.listings.find((l) => l.id === mapListing.id) ?? null;
@@ -78,6 +153,17 @@ export default function Search() {
     },
     [result],
   );
+
+  const handleRemove = useCallback(
+    (index: number) => {
+      const remaining = resolvedSegments.filter((_, i) => i !== index);
+      setQuery(remaining.length === 0 ? "" : buildQueryFromSegments(remaining));
+    },
+    [resolvedSegments],
+  );
+
+  const visibleSegments = expanded ? resolvedSegments : resolvedSegments.slice(0, COLLAPSE_THRESHOLD);
+  const hiddenCount = resolvedSegments.length - visibleSegments.length;
 
   return (
     <View style={styles.container}>
@@ -94,27 +180,29 @@ export default function Search() {
           <AuthButton user={user} onAuthChange={setUser} />
         </View>
         <View style={styles.headerInner}>
-          <View style={styles.searchBar}>
-            <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
-            <TextInput
-              style={styles.input}
-              placeholder="I'm looking for... (e.g. dive bars with smash burgers)"
-              placeholderTextColor={colors.ink300}
-              value={query}
-              onChangeText={setQuery}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
           {loading && <ActivityIndicator style={styles.spinner} color={colors.brandTerracotta} />}
           {error && <Text style={styles.error}>{error}</Text>}
-          {result && (
-            <Text style={styles.subheading}>
-              {result.op === "intersection" ? "Intersection" : "Union"} of{" "}
-              {result.communities.map((c) => c.name).join(result.op === "intersection" ? " + " : " or ") || "(no match)"}
-              {" · "}
-              {mapListings.length} {mapListings.length === 1 ? "place" : "places"}
-            </Text>
+
+          {resolvedSegments.length > 0 ? (
+            <View style={[styles.pillRow, expanded && styles.pillRowExpanded]}>
+              {visibleSegments.map((segment, i) => (
+                <Fragment key={segment.community.id}>
+                  {i > 0 && <Text style={styles.connector}>{(segment.connector ?? "with").toLowerCase()}</Text>}
+                  <CommunityPill
+                    name={segment.community.name}
+                    onPress={() => router.push(`/${segment.community.slug}`)}
+                    onRemove={() => handleRemove(resolvedSegments.indexOf(segment))}
+                  />
+                </Fragment>
+              ))}
+              {!expanded && hiddenCount > 0 && (
+                <Pressable onPress={() => setExpanded(true)} hitSlop={8}>
+                  <Text style={styles.moreIndicator}>+{hiddenCount} more</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : (
+            result && <Text style={styles.empty}>No communities matched.</Text>
           )}
         </View>
       </View>
@@ -163,34 +251,36 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: colors.ink900,
   },
-  searchBar: {
+  spinner: {
+    marginVertical: spacing.sm,
+  },
+  pillRow: {
     flexDirection: "row",
+    flexWrap: "nowrap",
+    overflow: "hidden",
     alignItems: "center",
     gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    borderRadius: radius.input,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
   },
-  input: {
-    flex: 1,
+  pillRowExpanded: {
+    flexWrap: "wrap",
+  },
+  connector: {
     fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.ink900,
+    fontSize: 14,
+    color: colors.ink600,
   },
-  spinner: {
-    marginTop: spacing.md,
-  },
-  subheading: {
+  moreIndicator: {
     fontFamily: fonts.bodySemibold,
     fontSize: 14,
     color: colors.ink600,
-    marginTop: spacing.sm,
+  },
+  empty: {
+    fontFamily: fonts.body,
+    color: colors.ink600,
   },
   error: {
     color: colors.voteDown,
     fontFamily: fonts.body,
-    marginTop: spacing.md,
+    marginBottom: spacing.sm,
   },
 });
