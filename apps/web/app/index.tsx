@@ -109,13 +109,20 @@ export default function Home() {
   const ghostCompletion = useMemo(() => {
     const lastConnector = [...query.matchAll(/\b(?:with|and|or)\b/gi)].pop();
     const tailStart = lastConnector ? lastConnector.index + lastConnector[0].length : 0;
-    const prefix = query.slice(0, tailStart);
-    const tail = query.slice(tailStart).trim().toLowerCase();
+    const afterConnector = query.slice(tailStart);
+    // trim() (used below for matching) drops this leading whitespace too -
+    // keep it separately so completing still leaves a space after "with"/
+    // "and"/"or" instead of jamming the two words together.
+    const leadingSpace = afterConnector.match(/^\s*/)?.[0] ?? "";
+    const tail = afterConnector.trim().toLowerCase();
     if (!tail) return null;
     if (communities.some((c) => c.name.toLowerCase() === tail)) return null;
     const prefixMatch = communities.find((c) => c.name.toLowerCase().startsWith(tail));
     if (!prefixMatch) return null;
-    return { remainder: prefixMatch.name.slice(tail.length), completed: prefix + prefixMatch.name };
+    return {
+      remainder: prefixMatch.name.slice(tail.length),
+      completed: query.slice(0, tailStart) + leadingSpace + prefixMatch.name,
+    };
   }, [query, communities]);
 
   const submitSearch = useCallback(() => {
