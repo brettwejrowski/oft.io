@@ -5,6 +5,7 @@ import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
+import CommunityPill from "../CommunityPill";
 import ListingDetail from "../ListingDetail";
 import GooglePlaceDetail from "../GooglePlaceDetail";
 import AddLocationModal from "../AddLocationModal";
@@ -45,6 +46,7 @@ export default function CommunityScreen() {
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
+  const [related, setRelated] = useState<AllCommunities>([]);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -62,6 +64,7 @@ export default function CommunityScreen() {
           return [];
         }
         setCommunity(found);
+        trpc.community.related.query({ communityId: found.id }).then(setRelated).catch(() => setRelated([]));
         return trpc.listing.listByCommunity.query({ communityId: found.id });
       })
       .then((l) => setListings(l ?? []))
@@ -180,6 +183,20 @@ export default function CommunityScreen() {
         </View>
       )}
 
+      {!pickingOnMap && community && (community.description || related.length > 0) && (
+        <View style={styles.infoPanel}>
+          {community.description && <Text style={styles.description}>{community.description}</Text>}
+          {related.length > 0 && (
+            <View style={styles.relatedRow}>
+              <Text style={styles.relatedLabel}>Related</Text>
+              {related.slice(0, 5).map((c) => (
+                <CommunityPill key={c.id} name={c.name} onPress={() => router.push(`/${c.slug}`)} />
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
       <View style={styles.fabColumn}>
         <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
         {community && (
@@ -261,5 +278,39 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     color: colors.brandTerracotta,
     fontSize: 14,
+  },
+  infoPanel: {
+    position: "absolute",
+    top: 72,
+    left: spacing.lg,
+    right: spacing.lg,
+    maxWidth: 420,
+    backgroundColor: `${colors.surfaceCard}F5`,
+    borderRadius: 16,
+    padding: spacing.md,
+    gap: spacing.sm,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  description: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink600,
+  },
+  relatedRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  relatedLabel: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 11,
+    color: colors.ink600,
+    textTransform: "uppercase",
+    letterSpacing: 0.24,
   },
 });
