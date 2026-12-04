@@ -8,6 +8,13 @@ export interface QueryCommunity {
   slug: string;
 }
 
+// Intersection connectors - "at" matters because natural phrasing often
+// runs the other direction from "with": "Smash Burgers at Dive Bars"
+// reads fine, "Smash Burgers with Dive Bars" doesn't, but it's the same
+// intersection either way. Mirrors packages/api/src/routers/search.ts's
+// splitQuery - keep the two in sync.
+const CONNECTOR_SOURCE = "with|and|at|or";
+
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -45,7 +52,7 @@ export interface GhostCompletion {
 // only when that fragment is an unfinished prefix of some community name,
 // not already an exact match.
 export function computeGhostCompletion(query: string, communities: QueryCommunity[]): GhostCompletion | null {
-  const lastConnector = [...query.matchAll(/\b(?:with|and|or)\b/gi)].pop();
+  const lastConnector = [...query.matchAll(new RegExp(`\\b(?:${CONNECTOR_SOURCE})\\b`, "gi"))].pop();
   const tailStart = lastConnector ? lastConnector.index! + lastConnector[0].length : 0;
   const afterConnector = query.slice(tailStart);
   const leadingSpace = afterConnector.match(/^\s*/)?.[0] ?? "";
@@ -82,7 +89,7 @@ export function fuzzyMatchCommunity<T extends QueryCommunity>(query: string, com
 }
 
 export function hasConnector(query: string): boolean {
-  return /\b(with|and|or)\b/i.test(query);
+  return new RegExp(`\\b(${CONNECTOR_SOURCE})\\b`, "i").test(query);
 }
 
 // The community (if any) whose name ends exactly at `pos` - what
@@ -101,7 +108,7 @@ export function removeNameFromQuery(query: string, name: string): string {
   const isUnion = /\bor\b/i.test(query);
   const withoutName = query.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, "i"), " ");
   const fragments = withoutName
-    .split(/\b(?:with|and|or)\b/i)
+    .split(new RegExp(`\\b(?:${CONNECTOR_SOURCE})\\b`, "i"))
     .map((s) => s.trim())
     .filter(Boolean);
   return fragments.join(isUnion ? " or " : " with ");
