@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { ArrowSquareOut, MagnifyingGlass, MapPin, Plus } from "phosphor-react-native";
+import { ArrowSquareOut, MagnifyingGlass, MapPin } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { fetchPlaceDetails, reverseGeocodePlace, searchPlacesByText, type GooglePlaceResult } from "./places";
+import CommunityPill from "./CommunityPill";
 import { colors, fonts, radius, spacing } from "./theme";
 
+export interface AddLocationModalCommunity {
+  id: string;
+  name: string;
+}
+
 export interface AddLocationModalProps {
-  communityId: string;
-  communityName: string;
+  visible: boolean;
+  onClose: () => void;
+  // The full catalog to choose from - which ones start checked depends on
+  // where "Add a location" was opened from (CreateMenu decides that), but
+  // the selection itself is always editable here.
+  communities: AddLocationModalCommunity[];
+  initialCommunityIds: string[];
   center: { lat: number; lng: number };
   user: PublicUser | null;
   onAdded: () => void;
@@ -21,7 +32,10 @@ export interface AddLocationModalProps {
   // Fired when the user chooses "Pick a spot on the map" from the search
   // view - the parent puts the map into pick mode and is expected to feed
   // the result back via pickedCoords. This component closes itself so the
-  // real map underneath is tappable.
+  // real map underneath is tappable. Omitted entirely where no map is
+  // close enough at hand to make picking on it sensible (e.g. a second
+  // "+" that shares a page with another one that already owns picking) -
+  // the option is hidden rather than left as a dead link.
   onRequestPickOnMap?: () => void;
 }
 
@@ -29,21 +43,22 @@ const DEBOUNCE_MS = 300;
 
 type Mode = "search" | "manual";
 
-// The "+" button (per the community-page sketch) - a single flow for
-// adding a place, two paths: search Google Places by text, or pick a spot
-// on the map and enter it manually. Absorbs what used to be the separate
-// always-visible PlaceSearchBar.
+// Fully controlled (visibility and all) rather than owning its own FAB -
+// CreateMenu is what decides when this opens, since "Add a location" is
+// one of two options behind a single "+" now, not a dedicated button.
 export default function AddLocationModal({
-  communityId,
-  communityName,
+  visible,
+  onClose,
+  communities,
+  initialCommunityIds,
   center,
   user,
   onAdded,
   pickedCoords,
   onRequestPickOnMap,
 }: AddLocationModalProps) {
-  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("search");
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialCommunityIds);
 
   // Search path state.
   const [query, setQuery] = useState("");
@@ -65,7 +80,7 @@ export default function AddLocationModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const resetAll = useCallback(() => {
+  const resetSearchAndManual = useCallback(() => {
     setMode("search");
     setQuery("");
     setSuggestions([]);
@@ -78,6 +93,16 @@ export default function AddLocationModal({
     setResolving(false);
     setError(null);
   }, []);
+
+  // Re-seed the selection (and, unless a map pick is already in flight,
+  // the search/manual fields) every time this opens - the same instance
+  // gets reused across opens with different contextual defaults.
+  useEffect(() => {
+    if (!visible) return;
+    setSelectedIds(initialCommunityIds);
+    if (!pickedCoords) resetSearchAndManual();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   useEffect(() => {
     if (!query.trim() || confirming) {
@@ -94,18 +119,24 @@ export default function AddLocationModal({
     return () => clearTimeout(timeout);
   }, [query, center, confirming]);
 
-  // Reopen in manual mode, pre-filled, whenever the parent reports a fresh
-  // map tap from "pick a spot on the map" - then resolve what's actually
-  // there: a POI click carries a placeId, so fetch its real name/address/
-  // Google Maps link directly; a blank-map tap only has coordinates, so
+  // Switches into manual mode, pre-filled, whenever the parent reports a
+  // fresh map tap from "pick a spot on the map" (CreateMenu is what
+  // re-opens this modal for it) - then resolve what's actually there: a
+  // POI click carries a placeId, so fetch its real name/address/Google
+  // Maps link directly; a blank-map tap only has coordinates, so
   // reverse-geocode an address and take a best guess at a name.
   useEffect(() => {
     if (!pickedCoords) return;
-    resetAll();
     setMode("manual");
+    setQuery("");
+    setSuggestions([]);
+    setConfirming(null);
+    setName("");
+    setAddress("");
+    setGoogleMapsUri(null);
+    setError(null);
     setLat(String(pickedCoords.lat));
     setLng(String(pickedCoords.lng));
-    setOpen(true);
     setResolving(true);
 
     const resolved = pickedCoords.placeId
@@ -124,18 +155,22 @@ export default function AddLocationModal({
   }, [pickedCoords]);
 
   const close = useCallback(() => {
-    setOpen(false);
-    resetAll();
-  }, [resetAll]);
+    onClose();
+    resetSearchAndManual();
+  }, [onClose, resetSearchAndManual]);
 
   const pickOnMap = useCallback(() => {
-    setOpen(false);
+    onClose();
     onRequestPickOnMap?.();
-  }, [onRequestPickOnMap]);
+  }, [onClose, onRequestPickOnMap]);
+
+  const toggleCommunity = useCallback((id: string) => {
+    setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }, []);
 
   // Entering manual mode without a map pick (straight from "Enter it
   // manually") still needs some coordinates to record silently - the
-  // community's current map view is the best guess available.
+  // map's current center is the best guess available.
   const enterManual = useCallback(() => {
     setLat(String(center.lat));
     setLng(String(center.lng));
@@ -143,7 +178,7 @@ export default function AddLocationModal({
   }, [center]);
 
   const confirmSearchResult = useCallback(() => {
-    if (!confirming) return;
+    if (!confirming || selectedIds.length === 0) return;
     setSubmitting(true);
     setError(null);
     trpc.location.create
@@ -153,7 +188,7 @@ export default function AddLocationModal({
         address: confirming.address,
         lat: confirming.lat,
         lng: confirming.lng,
-        communityIds: [communityId],
+        communityIds: selectedIds,
       })
       .then(() => {
         close();
@@ -161,9 +196,9 @@ export default function AddLocationModal({
       })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
-  }, [confirming, communityId, close, onAdded]);
+  }, [confirming, selectedIds, close, onAdded]);
 
-  const canSubmitManual = name.trim() !== "" && lat.trim() !== "" && lng.trim() !== "";
+  const canSubmitManual = name.trim() !== "" && lat.trim() !== "" && lng.trim() !== "" && selectedIds.length > 0;
 
   const submitManual = useCallback(() => {
     const latNum = Number(lat);
@@ -182,7 +217,7 @@ export default function AddLocationModal({
         lat: latNum,
         lng: lngNum,
         googleMapsUrl: googleMapsUri ?? undefined,
-        communityIds: [communityId],
+        communityIds: selectedIds,
       })
       .then(() => {
         close();
@@ -190,138 +225,137 @@ export default function AddLocationModal({
       })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
-  }, [name, address, lat, lng, googleMapsUri, communityId, close, onAdded]);
+  }, [name, address, lat, lng, googleMapsUri, selectedIds, close, onAdded]);
+
+  const communityPicker = (
+    <View style={styles.communityRow}>
+      {communities.map((c) => (
+        <CommunityPill key={c.id} name={c.name} selected={selectedIds.includes(c.id)} onPress={() => toggleCommunity(c.id)} />
+      ))}
+    </View>
+  );
 
   return (
-    <>
-      <Pressable style={styles.fab} onPress={() => setOpen(true)}>
-        <Plus size={20} weight="bold" color={colors.surfaceCard} />
-      </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
-        <Pressable style={styles.backdrop} onPress={close}>
-          <Pressable style={styles.panel} onPress={(e) => e.stopPropagation()}>
-            {!user ? (
-              <Text style={styles.title}>Log in to add a place.</Text>
-            ) : mode === "search" ? (
-              confirming ? (
-                <>
-                  <Text style={styles.title}>Add "{confirming.name}" to {communityName}?</Text>
-                  {confirming.address && <Text style={styles.address}>{confirming.address}</Text>}
-                  {error && <Text style={styles.error}>{error}</Text>}
-                  <View style={styles.confirmRow}>
-                    <Pressable onPress={() => setConfirming(null)}>
-                      <Text style={styles.link}>Cancel</Text>
-                    </Pressable>
-                    <Pressable style={styles.submit} disabled={submitting} onPress={confirmSearchResult}>
-                      {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
-                    </Pressable>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      <Pressable style={styles.backdrop} onPress={close}>
+        <Pressable style={styles.panel} onPress={(e) => e.stopPropagation()}>
+          {!user ? (
+            <Text style={styles.title}>Log in to add a place.</Text>
+          ) : mode === "search" ? (
+            confirming ? (
+              <>
+                <Text style={styles.title}>Add "{confirming.name}"?</Text>
+                {confirming.address && <Text style={styles.address}>{confirming.address}</Text>}
+                {communityPicker}
+                {error && <Text style={styles.error}>{error}</Text>}
+                <View style={styles.confirmRow}>
+                  <Pressable onPress={() => setConfirming(null)}>
+                    <Text style={styles.link}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.submit, selectedIds.length === 0 && styles.submitDisabled]}
+                    disabled={submitting || selectedIds.length === 0}
+                    onPress={confirmSearchResult}
+                  >
+                    {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.title}>Add a place</Text>
+                {communityPicker}
+                <View style={styles.searchRow}>
+                  <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search for a place..."
+                    placeholderTextColor={colors.ink300}
+                    value={query}
+                    onChangeText={setQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  {searching && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
+                </View>
+                {suggestions.length > 0 && (
+                  <View style={styles.suggestions}>
+                    {suggestions.map((s) => (
+                      <Pressable key={s.id} style={styles.suggestionRow} onPress={() => setConfirming(s)}>
+                        <Text style={styles.suggestionName}>{s.name}</Text>
+                        {s.address && (
+                          <Text style={styles.suggestionAddress} numberOfLines={1}>
+                            {s.address}
+                          </Text>
+                        )}
+                      </Pressable>
+                    ))}
                   </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.title}>Add a place to {communityName}</Text>
-                  <View style={styles.searchRow}>
-                    <MagnifyingGlass size={16} weight="bold" color={colors.ink300} />
-                    <TextInput
-                      style={styles.searchInput}
-                      placeholder="Search for a place..."
-                      placeholderTextColor={colors.ink300}
-                      value={query}
-                      onChangeText={setQuery}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    {searching && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
-                  </View>
-                  {suggestions.length > 0 && (
-                    <View style={styles.suggestions}>
-                      {suggestions.map((s) => (
-                        <Pressable key={s.id} style={styles.suggestionRow} onPress={() => setConfirming(s)}>
-                          <Text style={styles.suggestionName}>{s.name}</Text>
-                          {s.address && (
-                            <Text style={styles.suggestionAddress} numberOfLines={1}>
-                              {s.address}
-                            </Text>
-                          )}
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-                  {error && <Text style={styles.error}>{error}</Text>}
-                  <View style={styles.modeLinks}>
+                )}
+                {error && <Text style={styles.error}>{error}</Text>}
+                <View style={styles.modeLinks}>
+                  {onRequestPickOnMap && (
                     <Pressable onPress={pickOnMap} style={styles.modeLink}>
                       <MapPin size={14} weight="bold" color={colors.brandTerracottaDeep} />
                       <Text style={styles.link}>Pick a spot on the map</Text>
                     </Pressable>
-                    <Pressable onPress={enterManual}>
-                      <Text style={styles.link}>Enter it manually</Text>
-                    </Pressable>
-                  </View>
-                </>
-              )
-            ) : (
-              <>
-                <Text style={styles.title}>Add a place to {communityName}</Text>
-                {resolving && (
-                  <View style={styles.resolvingRow}>
-                    <ActivityIndicator size="small" color={colors.brandTerracotta} />
-                    <Text style={styles.resolvingText}>Looking up this spot...</Text>
-                  </View>
-                )}
-                <TextInput
-                  style={styles.input}
-                  placeholder="Name"
-                  placeholderTextColor={colors.ink300}
-                  value={name}
-                  onChangeText={setName}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Address (optional)"
-                  placeholderTextColor={colors.ink300}
-                  value={address}
-                  onChangeText={setAddress}
-                />
-                {googleMapsUri && (
-                  <Pressable style={styles.mapsLink} onPress={() => Linking.openURL(googleMapsUri)}>
-                    <ArrowSquareOut size={13} weight="bold" color={colors.brandTerracottaDeep} />
-                    <Text style={styles.link}>View on Google Maps</Text>
+                  )}
+                  <Pressable onPress={enterManual}>
+                    <Text style={styles.link}>Enter it manually</Text>
                   </Pressable>
-                )}
-                {error && <Text style={styles.error}>{error}</Text>}
-                <Pressable
-                  style={[styles.submit, !canSubmitManual && styles.submitDisabled]}
-                  disabled={!canSubmitManual || submitting}
-                  onPress={submitManual}
-                >
-                  {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
-                </Pressable>
-                <Pressable onPress={() => setMode("search")}>
-                  <Text style={styles.link}>Search instead</Text>
-                </Pressable>
+                </View>
               </>
-            )}
-          </Pressable>
+            )
+          ) : (
+            <>
+              <Text style={styles.title}>Add a place</Text>
+              {communityPicker}
+              {resolving && (
+                <View style={styles.resolvingRow}>
+                  <ActivityIndicator size="small" color={colors.brandTerracotta} />
+                  <Text style={styles.resolvingText}>Looking up this spot...</Text>
+                </View>
+              )}
+              <TextInput
+                style={styles.input}
+                placeholder="Name"
+                placeholderTextColor={colors.ink300}
+                value={name}
+                onChangeText={setName}
+              />
+              <TextInput
+                style={styles.input}
+                placeholder="Address (optional)"
+                placeholderTextColor={colors.ink300}
+                value={address}
+                onChangeText={setAddress}
+              />
+              {googleMapsUri && (
+                <Pressable style={styles.mapsLink} onPress={() => Linking.openURL(googleMapsUri)}>
+                  <ArrowSquareOut size={13} weight="bold" color={colors.brandTerracottaDeep} />
+                  <Text style={styles.link}>View on Google Maps</Text>
+                </Pressable>
+              )}
+              {error && <Text style={styles.error}>{error}</Text>}
+              <Pressable
+                style={[styles.submit, !canSubmitManual && styles.submitDisabled]}
+                disabled={!canSubmitManual || submitting}
+                onPress={submitManual}
+              >
+                {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
+              </Pressable>
+              <Pressable onPress={() => setMode("search")}>
+                <Text style={styles.link}>Search instead</Text>
+              </Pressable>
+            </>
+          )}
         </Pressable>
-      </Modal>
-    </>
+      </Pressable>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  fab: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.brandTerracotta,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(51,44,38,0.3)",
@@ -351,6 +385,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.ink600,
     fontSize: 13,
+  },
+  communityRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
   },
   input: {
     borderWidth: 1,

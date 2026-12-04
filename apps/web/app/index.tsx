@@ -9,6 +9,7 @@ import MapView from "../Map";
 import AuthButton from "../AuthButton";
 import CommunityPill from "../CommunityPill";
 import CreateCommunityModal from "../CreateCommunityModal";
+import CreateMenu from "../CreateMenu";
 import Wordmark from "../Wordmark";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
 import { buildCommunityNameRegex, computeGhostCompletion, hasConnector, splitIntoOverlaySegments } from "../queryHighlight";
@@ -154,9 +155,16 @@ export default function Home() {
       </View>
 
       <View style={styles.topBar}>
-        <Pressable onPress={() => openCreate("")} hitSlop={8} style={styles.createButton}>
-          <Plus size={16} weight="bold" color={colors.surfaceCard} />
-        </Pressable>
+        <CreateMenu
+          communities={communities}
+          defaultCommunityIds={[]}
+          center={center}
+          user={user}
+          onCommunityCreated={handleCreated}
+          onLocationAdded={() => {}}
+          size="small"
+          menuPlacement="below"
+        />
         <AuthButton user={user} onAuthChange={setUser} />
       </View>
 
@@ -303,16 +311,6 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     alignItems: "center",
     gap: spacing.sm,
-  },
-  // The global "create a community" entry point - filled circle, same
-  // treatment as the one inside QueryHeader for search/community pages.
-  createButton: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.pill,
-    backgroundColor: colors.brandTerracotta,
-    alignItems: "center",
-    justifyContent: "center",
   },
   // Still centered, but an asymmetric top padding (subtracted before
   // centering kicks in) nudges that centered position down the page,

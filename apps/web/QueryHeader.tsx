@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
 import AuthButton from "./AuthButton";
 import CreateCommunityModal from "./CreateCommunityModal";
+import CreateMenu from "./CreateMenu";
 import Wordmark from "./Wordmark";
 import {
   buildCommunityNameRegex,
@@ -15,7 +16,7 @@ import {
   splitIntoOverlaySegments,
   type QueryCommunity,
 } from "./queryHighlight";
-import { colors, fonts, radius, spacing } from "./theme";
+import { colors, fonts, spacing } from "./theme";
 
 export interface QueryHeaderCommunity extends QueryCommunity {
   id: string;
@@ -41,6 +42,14 @@ export interface QueryHeaderProps {
   // Shown only when nothing else (not even the create-prompt below)
   // applies - e.g. a multi-term query that resolved to nothing.
   emptyText?: string;
+  // Passed straight through to the "+" menu's "Add a location" flow.
+  center: { lat: number; lng: number };
+  onLocationAdded: () => void;
+  // Only wired up on a page where no other "+" already owns picking a
+  // spot on the map (search.tsx) - omitted on [slug].tsx, whose FAB owns
+  // it instead, so a map pick there doesn't pop open two modals at once.
+  pickedCoords?: { lat: number; lng: number; placeId?: string } | null;
+  onRequestPickOnMap?: () => void;
 }
 
 // The single header shared by the community page (query = just that
@@ -60,6 +69,10 @@ export default function QueryHeader({
   loading,
   error,
   emptyText,
+  center,
+  onLocationAdded,
+  pickedCoords,
+  onRequestPickOnMap,
 }: QueryHeaderProps) {
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [createVisible, setCreateVisible] = useState(false);
@@ -69,6 +82,18 @@ export default function QueryHeader({
   const overlaySegments = splitIntoOverlaySegments(query, communityNameRegex);
   const matchedCount = overlaySegments.filter((s) => s.matched).length;
   const ghostCompletion = computeGhostCompletion(query, communities);
+
+  // The communities actually named in the box right now - naturally just
+  // the one on a community page (query = its name) and every one shown on
+  // a search page (query = the combined string) - what "Add a location"
+  // defaults its selection to.
+  const currentCommunityIds = useMemo(
+    () =>
+      communities
+        .filter((c) => overlaySegments.some((seg) => seg.matched && seg.text.toLowerCase() === c.name.toLowerCase()))
+        .map((c) => c.id),
+    [communities, overlaySegments],
+  );
 
   // Same scope as the home page's prompt: only a single bare term with
   // zero matches - exact OR fuzzy (so it doesn't fire while still
@@ -171,9 +196,18 @@ export default function QueryHeader({
         </View>
 
         {loading && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
-        <Pressable onPress={() => openCreate("")} hitSlop={8} style={styles.createButton}>
-          <Plus size={14} weight="bold" color={colors.surfaceCard} />
-        </Pressable>
+        <CreateMenu
+          communities={communities}
+          defaultCommunityIds={currentCommunityIds}
+          center={center}
+          user={user}
+          onCommunityCreated={(c) => router.push(`/${c.slug}`)}
+          onLocationAdded={onLocationAdded}
+          pickedCoords={pickedCoords}
+          onRequestPickOnMap={onRequestPickOnMap}
+          size="small"
+          menuPlacement="below"
+        />
         <AuthButton user={user} onAuthChange={onAuthChange} />
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
@@ -217,6 +251,7 @@ const styles = StyleSheet.create({
   chevron: {
     fontFamily: fonts.bodySemibold,
     fontSize: 16,
+    lineHeight: 16,
     color: colors.ink600,
   },
   queryStack: {
@@ -230,6 +265,7 @@ const styles = StyleSheet.create({
   queryInput: {
     fontFamily: fonts.body,
     fontSize: 16,
+    lineHeight: 16,
     color: "transparent",
     outlineWidth: 0,
     ...Platform.select({ web: { caretColor: colors.ink900 }, default: {} }),
@@ -240,6 +276,7 @@ const styles = StyleSheet.create({
     right: 0,
     fontFamily: fonts.body,
     fontSize: 16,
+    lineHeight: 16,
   },
   overlayPlain: {
     color: colors.ink900,
@@ -261,14 +298,6 @@ const styles = StyleSheet.create({
   },
   overlayGhost: {
     color: colors.ink300,
-  },
-  createButton: {
-    width: 26,
-    height: 26,
-    borderRadius: radius.pill,
-    backgroundColor: colors.brandTerracotta,
-    alignItems: "center",
-    justifyContent: "center",
   },
   createPromptRow: {
     flexDirection: "row",

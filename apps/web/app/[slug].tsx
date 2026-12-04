@@ -7,7 +7,7 @@ import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import GooglePlaceDetail from "../GooglePlaceDetail";
-import AddLocationModal from "../AddLocationModal";
+import CreateMenu from "../CreateMenu";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
 import QueryHeader from "../QueryHeader";
 import { fuzzyMatchCommunity } from "../queryHighlight";
@@ -129,13 +129,15 @@ export default function CommunityScreen() {
   // text to name a second community (or a different one entirely) hands
   // off to /search, which resolves it (and redirects straight back here
   // if that ever collapses to this same single community). Clearing it
-  // entirely (e.g. jump-deleting the only name) leaves nothing to show,
-  // so there's nowhere to go but home.
+  // entirely (e.g. jump-deleting the only name) also hands off to
+  // /search rather than all the way home - its own empty state already
+  // waits quietly for input, and the wordmark is still right there to
+  // actually go home.
   const handleQuerySubmit = useCallback(
     (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) {
-        router.replace("/");
+        router.replace("/search");
         return;
       }
       if (community && trimmed.toLowerCase() === community.name.toLowerCase()) return;
@@ -188,6 +190,8 @@ export default function CommunityScreen() {
         communities={allCommunities}
         user={user}
         onAuthChange={setUser}
+        center={mapCenter}
+        onLocationAdded={refresh}
       />
 
       {pickingOnMap && (
@@ -202,14 +206,18 @@ export default function CommunityScreen() {
       <View style={styles.fabColumn}>
         <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
         {community && (
-          <AddLocationModal
-            communityId={community.id}
-            communityName={community.name}
+          <CreateMenu
+            communities={allCommunities}
+            defaultCommunityIds={[community.id]}
             center={mapCenter}
             user={user}
-            onAdded={refresh}
+            onCommunityCreated={(c) => router.push(`/${c.slug}`)}
+            onLocationAdded={refresh}
             pickedCoords={pickedCoords}
             onRequestPickOnMap={() => setPickingOnMap(true)}
+            size="large"
+            menuPlacement="above"
+            menuAlign="left"
           />
         )}
       </View>

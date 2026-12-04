@@ -13,7 +13,7 @@ export interface WordmarkProps {
 // logo reads as the same mark everywhere, just at different sizes.
 export default function Wordmark({ size = 20, color = colors.ink900, accentColor = colors.brandTerracottaDeep }: WordmarkProps) {
   return (
-    <Text style={{ fontFamily: fonts.display, letterSpacing: tracking.display, fontSize: size, color }}>
+    <Text style={{ fontFamily: fonts.display, letterSpacing: tracking.display, fontSize: size, lineHeight: size, color }}>
       oft<Text style={{ color: accentColor }}>.io</Text>
     </Text>
   );

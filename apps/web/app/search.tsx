@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
@@ -8,7 +8,7 @@ import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import QueryHeader from "../QueryHeader";
 import { fuzzyMatchCommunity } from "../queryHighlight";
-import { colors } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
 type Listing = SearchResult["listings"][number];
@@ -35,11 +35,26 @@ export default function Search() {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
+  const [pickingOnMap, setPickingOnMap] = useState(false);
+  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
     trpc.community.search.query({ query: "" }).then(setAllCommunities).catch(() => {});
   }, []);
+
+  // Pulled out of the debounced effect so "Add a location" can re-run it
+  // directly once a new listing exists, without waiting on a query edit.
+  const runSearch = useCallback(() => {
+    trpc.search.combine
+      .query({ query })
+      .then((r) => {
+        setResult(r);
+        setError(null);
+      })
+      .catch((err) => setError(String(err)))
+      .finally(() => setLoading(false));
+  }, [query]);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -48,18 +63,9 @@ export default function Search() {
       return;
     }
     setLoading(true);
-    const timeout = setTimeout(() => {
-      trpc.search.combine
-        .query({ query })
-        .then((r) => {
-          setResult(r);
-          setError(null);
-        })
-        .catch((err) => setError(String(err)))
-        .finally(() => setLoading(false));
-    }, DEBOUNCE_MS);
+    const timeout = setTimeout(runSearch, DEBOUNCE_MS);
     return () => clearTimeout(timeout);
-  }, [query]);
+  }, [query, runSearch]);
 
   // A single resolved Community doesn't need this page - it needs the
   // community page. Fires whether the original query only ever matched
@@ -96,6 +102,11 @@ export default function Search() {
     [result],
   );
 
+  const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
+    setPickingOnMap(false);
+    setPickedCoords({ ...coords, placeId });
+  }, []);
+
   // Same shortcut as the home page: a single unambiguous (exact or fuzzy)
   // match jumps straight to that community instead of waiting on a
   // debounced round-trip just to redirect right back.
@@ -119,6 +130,7 @@ export default function Search() {
           initialRegion={mapCenter}
           selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
+          onMapPress={pickingOnMap ? handleMapPress : undefined}
         />
       </View>
 
@@ -137,7 +149,20 @@ export default function Search() {
         loading={loading}
         error={error}
         emptyText={result && result.communities.length === 0 ? "No communities matched." : undefined}
+        center={mapCenter}
+        onLocationAdded={runSearch}
+        pickedCoords={pickedCoords}
+        onRequestPickOnMap={() => setPickingOnMap(true)}
       />
+
+      {pickingOnMap && (
+        <View style={styles.pickBanner}>
+          <Text style={styles.pickBannerText}>Tap the map to place a pin</Text>
+          <Pressable onPress={() => setPickingOnMap(false)}>
+            <Text style={styles.pickBannerCancel}>Cancel</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
@@ -146,5 +171,30 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.surfaceBg,
+  },
+  pickBanner: {
+    position: "absolute",
+    top: 72,
+    left: spacing.lg,
+    right: spacing.lg,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    alignSelf: "center",
+    maxWidth: 420,
+    backgroundColor: colors.ink900,
+    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
+  },
+  pickBannerText: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
+    fontSize: 14,
+  },
+  pickBannerCancel: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracotta,
+    fontSize: 14,
   },
 });
