@@ -2,9 +2,10 @@ import { Fragment, useCallback, useState } from "react";
 import { router } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Plus } from "phosphor-react-native";
-import type { PublicUser } from "@oft/api";
+import type { Community, PublicUser } from "@oft/api";
 import AuthButton from "./AuthButton";
 import CommunityPill from "./CommunityPill";
+import CreateCommunityModal from "./CreateCommunityModal";
 import Wordmark from "./Wordmark";
 import { colors, fonts, radius, spacing } from "./theme";
 
@@ -33,6 +34,10 @@ export interface QueryHeaderProps {
   loading?: boolean;
   error?: string | null;
   emptyText?: string;
+  // The raw, single-term query that resolved to nothing (search.tsx
+  // only) - lets the empty state offer to create it instead of just
+  // reporting the failure.
+  unresolvedQuery?: string;
 }
 
 const COLLAPSE_THRESHOLD = 2;
@@ -55,17 +60,48 @@ export default function QueryHeader({
   loading,
   error,
   emptyText,
+  unresolvedQuery,
 }: QueryHeaderProps) {
   const [expanded, setExpanded] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addQuery, setAddQuery] = useState("");
+  // One modal shared by all three entry points this component owns (the
+  // global "+", the add-input's "Create ..." row, and the empty-state
+  // CTA) - "action" is how onCreated should react, since the right thing
+  // to do differs: extend the current pill list vs. just go look at the
+  // brand-new community.
+  const [createVisible, setCreateVisible] = useState(false);
+  const [createInitialName, setCreateInitialName] = useState("");
+  const [createAction, setCreateAction] = useState<"navigate" | "add">("navigate");
 
-  const suggestions = addQuery.trim()
+  const addQueryTrimmed = addQuery.trim();
+  const suggestions = addQueryTrimmed
     ? communities
         .filter((c) => !segments.some((s) => s.slug === c.slug))
-        .filter((c) => c.name.toLowerCase().includes(addQuery.trim().toLowerCase()))
+        .filter((c) => c.name.toLowerCase().includes(addQueryTrimmed.toLowerCase()))
         .slice(0, 5)
     : [];
+  const noAddMatches = addQueryTrimmed.length > 0 && suggestions.length === 0;
+
+  const openCreate = useCallback((initialName: string, action: "navigate" | "add") => {
+    setCreateInitialName(initialName);
+    setCreateAction(action);
+    setCreateVisible(true);
+  }, []);
+
+  const handleCreated = useCallback(
+    (created: Community) => {
+      setCreateVisible(false);
+      setAdding(false);
+      setAddQuery("");
+      if (createAction === "add") {
+        onAdd(created.name);
+      } else {
+        router.push(`/${created.slug}`);
+      }
+    },
+    [createAction, onAdd],
+  );
 
   const commitAdd = useCallback(
     (name: string) => {
@@ -141,13 +177,22 @@ export default function QueryHeader({
                 autoCorrect={false}
                 autoComplete="off"
               />
-              {suggestions.length > 0 && (
+              {(suggestions.length > 0 || noAddMatches) && (
                 <View style={styles.suggestions}>
                   {suggestions.map((c) => (
                     <Pressable key={c.id} style={styles.suggestionRow} onPress={() => commitAdd(c.name)}>
                       <Text style={styles.suggestionText}>{c.name}</Text>
                     </Pressable>
                   ))}
+                  {noAddMatches && (
+                    <Pressable
+                      style={styles.suggestionRow}
+                      onPress={() => openCreate(addQueryTrimmed, "add")}
+                    >
+                      <Plus size={12} weight="bold" color={colors.brandTerracottaDeep} />
+                      <Text style={styles.createRowText}>Create "{addQueryTrimmed}"</Text>
+                    </Pressable>
+                  )}
                 </View>
               )}
             </View>
@@ -156,11 +201,34 @@ export default function QueryHeader({
               <Plus size={14} weight="bold" color={colors.ink600} />
             </Pressable>
           )}
+          <Pressable onPress={() => openCreate("", "navigate")} hitSlop={8} style={styles.createButton}>
+            <Plus size={14} weight="bold" color={colors.surfaceCard} />
+          </Pressable>
         </View>
         <AuthButton user={user} onAuthChange={onAuthChange} />
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
-      {!loading && segments.length === 0 && emptyText && <Text style={styles.empty}>{emptyText}</Text>}
+      {!loading && segments.length === 0 && (
+        <View style={styles.emptyRow}>
+          {unresolvedQuery ? (
+            <>
+              <Text style={styles.empty}>No community called "{unresolvedQuery}" yet.</Text>
+              <Pressable onPress={() => openCreate(unresolvedQuery, "navigate")} hitSlop={8}>
+                <Text style={styles.createLink}>Create it</Text>
+              </Pressable>
+            </>
+          ) : (
+            emptyText && <Text style={styles.empty}>{emptyText}</Text>
+          )}
+        </View>
+      )}
+      <CreateCommunityModal
+        visible={createVisible}
+        initialName={createInitialName}
+        user={user}
+        onClose={() => setCreateVisible(false)}
+        onCreated={handleCreated}
+      />
     </View>
   );
 }
@@ -254,6 +322,9 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   suggestionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
@@ -264,10 +335,36 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.ink900,
   },
+  createRowText: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 13,
+    color: colors.brandTerracottaDeep,
+  },
+  // The global "create a community" entry point - filled, distinct from
+  // the add-input's outlined "+" (adding an EXISTING community to this
+  // list) so the two don't read as the same action.
+  createButton: {
+    width: 26,
+    height: 26,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandTerracotta,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  createLink: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.brandTerracottaDeep,
+  },
   empty: {
     fontFamily: fonts.body,
     color: colors.ink600,
-    marginTop: spacing.xs,
   },
   error: {
     color: colors.voteDown,

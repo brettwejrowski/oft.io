@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { MagnifyingGlass, PencilSimple, WarningCircle } from "phosphor-react-native";
-import type { PublicUser } from "@oft/api";
+import { MagnifyingGlass, PencilSimple, Plus, WarningCircle } from "phosphor-react-native";
+import type { Community, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import AuthButton from "../AuthButton";
 import CommunityPill from "../CommunityPill";
+import CreateCommunityModal from "../CreateCommunityModal";
 import Wordmark from "../Wordmark";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
 import { colors, fonts, radius, spacing } from "../theme";
@@ -30,7 +31,10 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [communities, setCommunities] = useState<Communities>([]);
+  const [communitiesLoaded, setCommunitiesLoaded] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
+  const [createVisible, setCreateVisible] = useState(false);
+  const [createInitialName, setCreateInitialName] = useState("");
 
   const [center, setCenter] = useState(DEFAULT_CENTER);
   const [locationLabel, setLocationLabel] = useState("Set your location");
@@ -40,8 +44,21 @@ export default function Home() {
   const [errorHovered, setErrorHovered] = useState(false);
 
   useEffect(() => {
-    trpc.community.search.query({ query: "" }).then(setCommunities).catch(() => {});
+    trpc.community.search.query({ query: "" })
+      .then(setCommunities)
+      .catch(() => {})
+      .finally(() => setCommunitiesLoaded(true));
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
+  }, []);
+
+  const openCreate = useCallback((initialName: string) => {
+    setCreateInitialName(initialName);
+    setCreateVisible(true);
+  }, []);
+
+  const handleCreated = useCallback((created: Community) => {
+    setCreateVisible(false);
+    router.push(`/${created.slug}`);
   }, []);
 
   useEffect(() => {
@@ -125,6 +142,16 @@ export default function Home() {
     };
   }, [query, communities]);
 
+  // Only for a single bare term with zero matches, exact or fuzzy - a
+  // multi-term query is ambiguous about what the new community's name
+  // would even be, so that case just falls through to /search as usual.
+  const showCreatePrompt =
+    communitiesLoaded &&
+    query.trim().length > 0 &&
+    !matchedCommunity &&
+    suggestions.length === 0 &&
+    !/\b(with|and|or)\b/i.test(query);
+
   const submitSearch = useCallback(() => {
     if (matchedCommunity) {
       router.push(`/${matchedCommunity.slug}`);
@@ -165,6 +192,9 @@ export default function Home() {
       </View>
 
       <View style={styles.topBar}>
+        <Pressable onPress={() => openCreate("")} hitSlop={8} style={styles.createButton}>
+          <Plus size={16} weight="bold" color={colors.surfaceCard} />
+        </Pressable>
         <AuthButton user={user} onAuthChange={setUser} />
       </View>
 
@@ -233,6 +263,13 @@ export default function Home() {
               </View>
             </View>
 
+            {showCreatePrompt && (
+              <Pressable onPress={() => openCreate(query.trim())} hitSlop={8} style={styles.createPromptRow}>
+                <Plus size={13} weight="bold" color={colors.brandTerracottaDeep} />
+                <Text style={styles.createPromptText}>Create "{query.trim()}" as a new community</Text>
+              </Pressable>
+            )}
+
             <View style={styles.locationRow}>
               <Text style={styles.locationPrefix}>in </Text>
               {editingLocation ? (
@@ -271,10 +308,16 @@ export default function Home() {
               {communities.map((c) => (
                 <CommunityPill key={c.id} name={c.name} onPress={() => router.push(`/${c.slug}`)} />
               ))}
+              <Pressable onPress={() => openCreate("")} style={styles.newCommunityChip}>
+                <Plus size={11} weight="bold" color={colors.brandTerracottaDeep} />
+                <Text style={styles.newCommunityChipText}>New community</Text>
+              </Pressable>
             </View>
           </View>
         </View>
       </View>
+
+      <CreateCommunityModal visible={createVisible} initialName={createInitialName} user={user} onClose={() => setCreateVisible(false)} onCreated={handleCreated} />
 
       <StatusBar style="auto" />
     </View>
@@ -297,6 +340,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     alignItems: "center",
+    gap: spacing.sm,
+  },
+  // The global "create a community" entry point - filled circle, same
+  // treatment as the one inside QueryHeader for search/community pages.
+  createButton: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandTerracotta,
+    alignItems: "center",
+    justifyContent: "center",
   },
   // Still centered, but an asymmetric top padding (subtracted before
   // centering kicks in) nudges that centered position down the page,
@@ -406,6 +460,17 @@ const styles = StyleSheet.create({
   overlayGhost: {
     color: colors.ink300,
   },
+  createPromptRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+  },
+  createPromptText: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.brandTerracottaDeep,
+  },
   locationRow: {
     flexDirection: "row",
     justifyContent: "center",
@@ -469,5 +534,24 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.sm + 2,
     marginTop: spacing.xs,
+  },
+  // Same pill shape as CommunityPill, but outlined/dashed rather than
+  // tinted - reads as "not yet a real entity" next to the filled chips
+  // for communities that already exist.
+  newCommunityChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: colors.brandTerracotta,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  newCommunityChipText: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.brandTerracottaDeep,
   },
 });

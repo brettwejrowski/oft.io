@@ -157,6 +157,16 @@ export default function Search() {
     [resolvedSegments],
   );
 
+  // Only offer to create from a single bare term - a multi-term query
+  // that resolved to nothing is ambiguous about which word(s) would even
+  // be the new community's name, so that case just keeps the plain
+  // "no communities matched" message.
+  const unresolvedQuery = useMemo(() => {
+    if (!result || resolvedSegments.length > 0) return undefined;
+    if (/\b(with|and|or)\b/i.test(query)) return undefined;
+    return query.trim() || undefined;
+  }, [result, resolvedSegments, query]);
+
   // Extends the current query with another community - this is the other
   // half of what lets this page and the community page fluidly swap: a
   // community page adding a second community navigates here; this page
@@ -182,6 +192,7 @@ export default function Search() {
         loading={loading}
         error={error}
         emptyText={result ? "No communities matched." : undefined}
+        unresolvedQuery={unresolvedQuery}
       />
 
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
