@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { router } from "expo-router";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { MagnifyingGlass, Plus } from "phosphor-react-native";
+import { Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
 import AuthButton from "./AuthButton";
 import CreateCommunityModal from "./CreateCommunityModal";
@@ -133,37 +133,34 @@ export default function QueryHeader({
         </Pressable>
         {segments.length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
 
-        {/* Same pill-box treatment as the home search bar: a magnifying
-            glass icon, then plain text where each community name is
-            colored/bold inline (not a filled chip) and a small "×"
-            right after it removes that one, exactly like the overlay
-            text rendering on the home page. */}
-        <View style={styles.searchBar}>
-          <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
-          <View style={styles.searchBarContent}>
-            <Text style={styles.queryText} numberOfLines={1}>
-              {visibleSegments.map((segment, i) => (
-                <Text key={segment.slug}>
-                  {i > 0 && <Text style={styles.connectorText}>{(segment.connector ?? "with").toLowerCase()} </Text>}
-                  <Text style={styles.matchedName} onPress={() => onPillPress(segment.slug)}>
-                    {segment.name}
-                  </Text>
-                  <Text style={styles.removeX} onPress={() => onRemove(segments.indexOf(segment))}>
-                    {" "}
-                    ×
-                  </Text>
-                  {i < visibleSegments.length - 1 && <Text> </Text>}
+        {/* Only the home search bar's TEXT treatment, not its box - no
+            border/background/icon here. Community names colored/bold
+            inline (not a filled chip), with a small "×" right after each
+            one to remove it, exactly like the overlay text rendering on
+            the home page. */}
+        <View style={styles.queryRow}>
+          <Text style={styles.queryText} numberOfLines={1}>
+            {visibleSegments.map((segment, i) => (
+              <Text key={segment.slug}>
+                {i > 0 && <Text style={styles.connectorText}>{(segment.connector ?? "with").toLowerCase()} </Text>}
+                <Text style={styles.matchedName} onPress={() => onPillPress(segment.slug)}>
+                  {segment.name}
                 </Text>
-              ))}
-              {!expanded && hiddenCount > 0 && (
-                <Text style={styles.moreIndicator} onPress={() => setExpanded(true)}>
+                <Text style={styles.removeX} onPress={() => onRemove(segments.indexOf(segment))}>
                   {" "}
-                  +{hiddenCount} more
+                  ×
                 </Text>
-              )}
-            </Text>
-            {loading && <ActivityIndicator style={styles.spinner} size="small" color={colors.brandTerracotta} />}
-          </View>
+                {i < visibleSegments.length - 1 && <Text> </Text>}
+              </Text>
+            ))}
+            {!expanded && hiddenCount > 0 && (
+              <Text style={styles.moreIndicator} onPress={() => setExpanded(true)}>
+                {" "}
+                +{hiddenCount} more
+              </Text>
+            )}
+          </Text>
+          {loading && <ActivityIndicator style={styles.spinner} size="small" color={colors.brandTerracotta} />}
           {adding ? (
             <View style={styles.addInputWrap}>
               <TextInput
@@ -269,30 +266,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink600,
   },
-  // Exactly the home search bar's pill: same background/border/radius/
-  // padding/shadow - the "inside" (icon + text) now matches too, instead
-  // of a row of filled CommunityPill chips.
-  searchBar: {
+  queryRow: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md + 4,
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  searchBarContent: {
-    flex: 1,
   },
   queryText: {
+    flex: 1,
     fontFamily: fonts.body,
     fontSize: 17,
     color: colors.ink900,
