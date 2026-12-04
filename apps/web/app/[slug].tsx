@@ -176,6 +176,11 @@ export default function CommunityScreen() {
         />
       </View>
 
+      {/* Before QueryHeader in paint order, not after - the sidebar runs
+          full-height and the header needs to paint over its top edge, not
+          the other way around. */}
+      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+
       <QueryHeader
         query={query}
         onQueryChange={setQuery}
@@ -209,7 +214,6 @@ export default function CommunityScreen() {
         )}
       </View>
 
-      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
       {community && (
         <GooglePlaceDetail
           place={selectedGooglePlace}

@@ -97,7 +97,12 @@ function submittedMarkerContent(selected: boolean): HTMLElement {
     : circleMarkerContent({
         size: SUBMITTED_SIZE,
         fill: colors.mapMarker,
-        shadow: `0 2px 6px ${colors.mapMarkerShadow}`,
+        // Darker and tighter than the selected marker's shadow (which is
+        // fine as-is) - this one needed to read as more "grounded" against
+        // the tiles rather than floating.
+        shadow: `0 1px 3px ${colors.mapMarkerShadowDefault}`,
+        borderColor: colors.surfaceCard,
+        borderWidth: 1,
       });
 }
 

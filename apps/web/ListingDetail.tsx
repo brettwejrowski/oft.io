@@ -158,22 +158,25 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
 const styles = StyleSheet.create({
   // A docked sidebar rather than a centered modal: the map behind it stays
   // pannable and its markers stay clickable while a listing is open, which
-  // a dimmed full-screen backdrop made impossible. It starts below the
-  // floating QueryHeader so the account/add controls in the header's right
-  // corner aren't covered.
+  // a dimmed full-screen backdrop made impossible. It runs the full height
+  // (top: 0), behind the floating QueryHeader (which paints over it - see
+  // the JSX order in search.tsx/[slug].tsx) rather than stopping short of
+  // it with its own rounded corner, which read as a separate floating card
+  // rather than a flush panel. paddingTop clears the header for the actual
+  // content instead.
   panel: {
     position: "absolute",
-    top: HEADER_CLEARANCE,
+    top: 0,
     right: 0,
     bottom: 0,
     width: SIDEBAR_WIDTH,
     maxWidth: "100%",
     backgroundColor: colors.surfaceCard,
-    borderTopLeftRadius: radius.card,
-    borderBottomLeftRadius: radius.card,
     borderLeftWidth: 1,
     borderLeftColor: colors.surfaceBorder,
-    padding: spacing.lg,
+    paddingTop: HEADER_CLEARANCE,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
     shadowColor: colors.ink900,
     shadowOpacity: 0.15,
     shadowRadius: 12,

@@ -122,6 +122,11 @@ export default function Search() {
         />
       </View>
 
+      {/* Before QueryHeader in paint order, not after - the sidebar runs
+          full-height and the header needs to paint over its top edge, not
+          the other way around. */}
+      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+
       <QueryHeader
         query={query}
         onQueryChange={setQuery}
@@ -133,8 +138,6 @@ export default function Search() {
         error={error}
         emptyText={result && result.communities.length === 0 ? "No communities matched." : undefined}
       />
-
-      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
     </View>
   );
 }

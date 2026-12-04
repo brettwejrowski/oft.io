@@ -36,6 +36,10 @@ export const lightColors = {
   // asks for) and the translucent halo ring around the selected marker.
   // Both are rgba rather than hex because they sit over live map tiles.
   mapMarkerShadow: "rgba(51,44,38,0.45)",
+  // Darker, tighter shadow for the *unselected* marker specifically - the
+  // shared mapMarkerShadow above stays as-is since it's also part of the
+  // selected marker's halo treatment, which didn't need changing.
+  mapMarkerShadowDefault: "rgba(51,44,38,0.62)",
   mapMarkerHalo: "rgba(209,101,60,0.32)",
   // Same hex as ink900 - a cluster bubble just needs to read as clearly
   // not a single terracotta marker; no green needed to do that.
