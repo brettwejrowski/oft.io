@@ -114,7 +114,12 @@ export default function Search() {
   return (
     <View style={styles.container}>
       <View style={StyleSheet.absoluteFill}>
-        <MapView listings={mapListings} initialRegion={mapCenter} onMarkerPress={handleMarkerPress} />
+        <MapView
+          listings={mapListings}
+          initialRegion={mapCenter}
+          selectedListingId={selectedListing?.id}
+          onMarkerPress={handleMarkerPress}
+        />
       </View>
 
       <QueryHeader

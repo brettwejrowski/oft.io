@@ -1,58 +1,137 @@
 /// <reference types="google.maps" />
 import { useEffect, useRef } from "react";
-import { APIProvider, Map as GoogleMap, useMap } from "@vis.gl/react-google-maps";
-import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
+import { APIProvider, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import {
+  MarkerClusterer,
+  type Renderer,
+  type onClusterClickHandler,
+} from "@googlemaps/markerclusterer";
 import { StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { MapListing, MapViewProps, MarkerKind } from "./Map.types";
-import { colors } from "./theme";
+import { colors, fonts } from "./theme";
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
-// Map markers (docs/design/DESIGN_SYSTEM.md, "Map markers"). `path: 0` is
-// google.maps.SymbolPath.CIRCLE, inlined because these are built at module
-// scope, before the Maps script (and so `google.maps`) is guaranteed to
-// exist yet. Sizes bumped up from the spec's original 12px/10px - against
-// real map tiles (full of Google's own colorful POI icons) those read as
-// nearly invisible; verified these larger sizes in the running app.
-const SUBMITTED_ICON: google.maps.Symbol = {
-  path: 0,
-  scale: 9,
-  fillColor: colors.mapMarker,
-  fillOpacity: 1,
-  // A dark outline reads as more "graphic"/higher-contrast against real
-  // map tiles than the white halo other markers use - softer brand
-  // colors with a white border were blending into Google's own palette.
-  strokeColor: colors.ink900,
-  strokeWeight: 2,
-};
+// AdvancedMarkerElement (which is what lets a marker be real DOM, and so
+// carry a real CSS drop shadow - google.maps.Symbol only ever supported a
+// solid stroke) requires the map to be created with a Map ID. "DEMO_MAP_ID"
+// is Google's own public development Map ID: it works with any API key with
+// no Cloud Console setup, which keeps `pnpm dev` zero-config.
+//
+// MANUAL SETUP STILL WORTH DOING BEFORE PRODUCTION: create a Map ID
+// (Cloud Console > Google Maps Platform > Map management, map type
+// "JavaScript", rendering "Vector") and set EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID
+// to it. DEMO_MAP_ID is documented as development-only, isn't covered by
+// an SLA, and can't carry cloud-based map styling.
+const MAP_ID = process.env.EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID";
+
+// Map markers (docs/design/DESIGN_SYSTEM.md, "Map markers"). Sizes are in
+// CSS px and have been bumped twice from the spec's original 12px/10px:
+// against real map tiles (full of Google's own colorful POI icons) the
+// spec sizes read as nearly invisible, and the first bump still read as
+// small once the hard ink.900 outline was dropped for a drop shadow.
+const SUBMITTED_SIZE = 26;
+const SUBMITTED_SELECTED_SIZE = 36;
+const GOOGLE_RESULT_SIZE = 18;
+// Above every unselected marker and above the cluster bubbles, so the pin
+// the open sidebar belongs to is never buried.
+const SELECTED_Z_INDEX = 2000;
+
+// A marker is a plain DOM circle rather than a vector google.maps.Symbol
+// precisely so it can have `box-shadow` - a soft drop shadow lifts the pin
+// off the tiles the way the dark outline used to, without the hard
+// "sticker" edge.
+function circleMarkerContent(options: {
+  size: number;
+  fill: string;
+  shadow: string;
+  borderColor?: string;
+  borderWidth?: number;
+  label?: string;
+  labelColor?: string;
+}): HTMLElement {
+  const el = document.createElement("div");
+  el.style.width = `${options.size}px`;
+  el.style.height = `${options.size}px`;
+  el.style.boxSizing = "border-box";
+  el.style.borderRadius = "50%";
+  el.style.backgroundColor = options.fill;
+  el.style.boxShadow = options.shadow;
+  if (options.borderColor) {
+    el.style.border = `${options.borderWidth ?? 2}px solid ${options.borderColor}`;
+  }
+  el.style.display = "flex";
+  el.style.alignItems = "center";
+  el.style.justifyContent = "center";
+  el.style.cursor = "pointer";
+  // An AdvancedMarkerElement anchors its content by the bottom center (it
+  // assumes a teardrop pin); these are circles, so nudge them down half
+  // their own height to sit centered on the actual coordinate - the same
+  // place the old Symbol circles sat.
+  el.style.transform = "translateY(50%)";
+  if (options.label) {
+    const text = document.createElement("span");
+    text.textContent = options.label;
+    text.style.color = options.labelColor ?? colors.surfaceCard;
+    text.style.fontSize = "12px";
+    text.style.fontFamily = fonts.bodySemibold;
+    text.style.lineHeight = "1";
+    el.appendChild(text);
+  }
+  return el;
+}
+
+function submittedMarkerContent(selected: boolean): HTMLElement {
+  return selected
+    ? circleMarkerContent({
+        size: SUBMITTED_SELECTED_SIZE,
+        fill: colors.mapMarker,
+        // Halo ring + a deeper shadow: reads as "this is the one you have
+        // open" at a glance without changing the marker's hue, so it's
+        // still obviously the same kind of pin.
+        shadow: `0 0 0 6px ${colors.mapMarkerHalo}, 0 4px 10px ${colors.mapMarkerShadow}`,
+        borderColor: colors.surfaceCard,
+        borderWidth: 3,
+      })
+    : circleMarkerContent({
+        size: SUBMITTED_SIZE,
+        fill: colors.mapMarker,
+        shadow: `0 2px 6px ${colors.mapMarkerShadow}`,
+      });
+}
 
 // Google result: a hollow "unclaimed/preview" dot - deliberately quieter
 // than both terracotta (your data) and ink (a cluster of your data).
-const GOOGLE_RESULT_ICON: google.maps.Symbol = {
-  path: 0,
-  scale: 7,
-  fillColor: colors.surfaceCard,
-  fillOpacity: 1,
-  strokeColor: colors.ink300,
-  strokeWeight: 2.5,
-};
+function googleMarkerContent(): HTMLElement {
+  return circleMarkerContent({
+    size: GOOGLE_RESULT_SIZE,
+    fill: colors.surfaceCard,
+    shadow: `0 1px 3px ${colors.mapMarkerShadow}`,
+    borderColor: colors.ink300,
+    borderWidth: 2.5,
+  });
+}
 
 function clusterRenderer(fillColor: string, textColor: string): Renderer {
   return {
     render: ({ count, position }) => {
-      const size = Math.min(48, Math.max(28, 24 + Math.log2(count) * 6));
-      return new google.maps.Marker({
+      const size = Math.min(52, Math.max(32, 28 + Math.log2(count) * 6));
+      // Advanced markers for the bubbles too, so clusters and single pins
+      // share one shadow treatment instead of one being outlined and the
+      // other shadowed.
+      return new google.maps.marker.AdvancedMarkerElement({
         position,
-        icon: {
-          path: 0,
-          scale: size / 2,
-          fillColor,
-          fillOpacity: 1,
-          strokeColor: colors.surfaceCard,
-          strokeWeight: 2,
-        },
-        label: { text: String(count), color: textColor, fontSize: "12px", fontFamily: "Figtree_600SemiBold" },
+        content: circleMarkerContent({
+          size,
+          fill: fillColor,
+          shadow: `0 2px 6px ${colors.mapMarkerShadow}`,
+          borderColor: colors.surfaceCard,
+          borderWidth: 2,
+          label: String(count),
+          labelColor: textColor,
+        }),
+        gmpClickable: true,
         zIndex: 1000 + count,
       });
     },
@@ -62,50 +141,84 @@ function clusterRenderer(fillColor: string, textColor: string): Renderer {
 const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.mapCluster, colors.surfaceCard);
 const GOOGLE_CLUSTER_RENDERER = clusterRenderer(colors.surfaceCard, colors.ink600);
 
+// MarkerClusterer's default cluster-click handler is a bare
+// `map.fitBounds(cluster.bounds)`, which frames the cluster's own bounding
+// box edge to edge - for a visually tight cluster (a few bars on one
+// block) that lands somewhere around zoom 20 and every bit of surrounding
+// context, including the neighbouring pins, drops out of frame. Fit as
+// before, then back off a step and cap the result.
+const CLUSTER_CLICK_ZOOM_BACKOFF = 1;
+const MAX_CLUSTER_CLICK_ZOOM = 16;
+
+const handleClusterClick: onClusterClickHandler = (_event, cluster, map) => {
+  if (!cluster.bounds) return;
+  map.fitBounds(cluster.bounds);
+  const fitted = map.getZoom();
+  if (fitted == null) return;
+  map.setZoom(Math.min(fitted - CLUSTER_CLICK_ZOOM_BACKOFF, MAX_CLUSTER_CLICK_ZOOM));
+};
+
 // Dynamic clustering (ADR-0002 correction): react-native-maps has no web
 // implementation, so web gets its own Google Maps integration here while
 // native (Map.native.tsx) uses react-native-maps + react-native-map-clustering.
-// Markers are created imperatively (classic google.maps.Marker, not the
-// newer AdvancedMarker) so this doesn't require a Map ID to be configured
-// in Cloud Console on top of the API key - one less setup step.
+// Markers are created imperatively because MarkerClusterer owns their
+// lifecycle (it adds/removes them from the map as clusters form), so the
+// declarative <AdvancedMarker> component can't be the one mounting them;
+// the marker library itself still comes from the vis.gl hook rather than
+// a hand-rolled importLibrary call.
 function ClusteredMarkers({
   listings,
   kind,
-  icon,
   renderer,
+  buildContent,
   onMarkerPress,
+  selectedListingId,
 }: {
   listings: MapListing[];
   kind: MarkerKind;
-  icon: google.maps.Symbol;
   renderer: Renderer;
+  buildContent: (selected: boolean) => HTMLElement;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
+  selectedListingId?: string;
 }) {
   const map = useMap();
+  const markerLibrary = useMapsLibrary("marker");
   const clustererRef = useRef<MarkerClusterer | null>(null);
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || !markerLibrary) return;
 
     const markers = listings.map((listing: MapListing) => {
-      const marker = new google.maps.Marker({
+      const selected = listing.id === selectedListingId;
+      const marker = new markerLibrary.AdvancedMarkerElement({
         position: { lat: listing.lat, lng: listing.lng },
         title: listing.name,
-        icon,
+        content: buildContent(selected),
+        gmpClickable: Boolean(onMarkerPress),
+        ...(selected ? { zIndex: SELECTED_Z_INDEX } : {}),
       });
       if (onMarkerPress) {
-        marker.addListener("click", () => onMarkerPress(listing, kind));
+        // Advanced markers are real custom elements - the DOM event API is
+        // what they want (addListener logs a deprecation warning).
+        marker.addEventListener("gmp-click", () => onMarkerPress(listing, kind));
       }
       return marker;
     });
 
-    clustererRef.current = new MarkerClusterer({ map, markers, renderer });
+    clustererRef.current = new MarkerClusterer({
+      map,
+      markers,
+      renderer,
+      onClusterClick: handleClusterClick,
+    });
 
     return () => {
       clustererRef.current?.clearMarkers();
-      markers.forEach((marker) => marker.setMap(null));
+      markers.forEach((marker) => {
+        marker.map = null;
+      });
     };
-  }, [map, listings, kind, icon, renderer, onMarkerPress]);
+  }, [map, markerLibrary, listings, kind, renderer, buildContent, onMarkerPress, selectedListingId]);
 
   return null;
 }
@@ -114,6 +227,7 @@ export default function MapView({
   listings,
   googleResults,
   initialRegion,
+  selectedListingId,
   onMarkerPress,
   onMapPress,
   interactive = true,
@@ -124,9 +238,10 @@ export default function MapView({
   }
   return (
     <View style={styles.container}>
-      <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places"]}>
+      <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places", "marker"]}>
         <GoogleMap
           style={{ width: "100%", height: "100%" }}
+          mapId={MAP_ID}
           // Non-interactive maps (the home page's decorative backdrop) use
           // the controlled `center` so it reacts when the user edits their
           // location; interactive maps use `defaultCenter` (initial only)
@@ -163,16 +278,17 @@ export default function MapView({
           <ClusteredMarkers
             listings={listings}
             kind="submitted"
-            icon={SUBMITTED_ICON}
             renderer={SUBMITTED_CLUSTER_RENDERER}
+            buildContent={submittedMarkerContent}
             onMarkerPress={onMarkerPress}
+            selectedListingId={selectedListingId}
           />
           {googleResults && (
             <ClusteredMarkers
               listings={googleResults}
               kind="google"
-              icon={GOOGLE_RESULT_ICON}
               renderer={GOOGLE_CLUSTER_RENDERER}
+              buildContent={googleMarkerContent}
               onMarkerPress={onMarkerPress}
             />
           )}
