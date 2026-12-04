@@ -74,10 +74,11 @@ Two tiers:
 
 ## Map markers
 
-- **Single listing, not selected:** a 12px solid `brand.terracotta` circle, 2px `surface.card` border (so it stays visible against both light and dark map tiles), soft drop shadow.
-- **Single listing, selected:** same dot, scaled to 16px, thin `ink.900` outer ring.
-- **Cluster:** an `ink.900` filled circle sized proportionally to count (min 28px, capping around 48px), `surface.card` count label in `caption` type.
-- **Google result** (live Places search, view-settings toggle - not yet one of our own Listings): a 10px hollow circle, `ink.300` 2px stroke, `surface.card` fill. Deliberately quieter than both terracotta (your data) and ink (a cluster of your data) - it reads as "unclaimed/preview," which is what it is.
+- **Single listing, not selected:** a 26px solid `map.marker` circle (a dedicated token: `brand.terracotta` itself disappeared into Google's own POI palette), no border, soft `map.markerShadow` drop shadow. Sizes here are revised up twice from the original 12px/10px spec - verified in the running app that the spec sizes read as nearly invisible against real tiles.
+- **Single listing, selected** (its detail sidebar is open): same dot at 36px, 3px `surface.card` ring and a `map.markerHalo` glow around it, raised above every other marker.
+- **Cluster:** an `ink.900` filled circle sized proportionally to count (min 32px, capping around 52px), 2px `surface.card` border, same drop shadow, `surface.card` count label in `caption` type. Clicking one fits the cluster's bounds but then backs the zoom off a step and caps it, so the surrounding context doesn't vanish.
+- **Google result** (live Places search, view-settings toggle - not yet one of our own Listings): an 18px hollow circle, `ink.300` 2.5px stroke, `surface.card` fill. Deliberately quieter than both terracotta (your data) and ink (a cluster of your data) - it reads as "unclaimed/preview," which is what it is.
+- Markers on web are `AdvancedMarkerElement`s with DOM/CSS content rather than vector `Symbol`s - that's what makes a real drop shadow (instead of a hard stroke) possible at all.
 - The map tiles need their own dark style (see "Light & dark mode" above) — markers alone don't solve dark mode for the map screens.
 
 ## Component treatment
@@ -88,7 +89,7 @@ Two tiers:
 | Primary button (Save, Post, Submit) | Pill-shaped (`borderRadius: 999`), `brand.terracotta` fill, `surface.card`-colored label, `brand.terracottaDeep` on press. | Same shape/fill logic with the dark-mode token values — the fill color itself already adjusts via the token. |
 | Secondary / ghost button (Cancel, Change, Log out) | No fill, `ink.900` Semibold text, no border. | Same, using dark-mode `ink.900`. |
 | Text input | `borderRadius: 8`, 1px `surface.border`, `brand.terracotta` 2px border on focus. Placeholder in `ink.300`. | Same; the border/placeholder tokens already carry dark values. |
-| Modal / detail panel (ListingDetail) | `surface.card`, `borderRadius: 16`, medium shadow (`shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: {0,4}`). | Same radius; **replace the shadow with a 1px `surface.border` outline** — a shadow tuned for a light background is nearly invisible on dark and shouldn't be relied on there. |
+| Detail sidebar (ListingDetail) | `surface.card`, docked to the right edge below the floating header, 380px wide, rounded on its left corners (`borderRadius: 16`) with a 1px `surface.border` left hairline and a medium shadow cast leftwards (`shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: {-4,0}`). No dimmed backdrop - the map behind it stays pannable and its markers stay clickable. | Same radius; **replace the shadow with a 1px `surface.border` outline** — a shadow tuned for a light background is nearly invisible on dark and shouldn't be relied on there. |
 | Vote control | Pill stepper, neutral/transparent until voted; active direction fills `vote.up`/`vote.down` at 12% opacity background + full-opacity icon. | Same structure with dark-mode vote tokens (already lighter/brighter for contrast). |
 | Community chip / tag | Pill, `brand.terracotta` at **18%** opacity background (revised up from an original 10% spec value - verified in the running app that 10% blends to within a few RGB values of pure white against `surface.bg`, reading as an unstyled pill rather than a branded one), `terracotta.700` text, activity glyph at the leading edge once available. `brand.terracotta` text directly on its own tint background measures ~3:1, under WCAG AA's 4.5:1 for normal text - `terracotta.700` clears ~9:1. Also used, unchanged, for the matched-community-name highlight inline in the home page's search box. | Same shape; dark-mode needs the equivalent darker/lighter-text-on-tint treatment when dark mode is actually activated (not done yet, see "Light & dark mode"). |
 

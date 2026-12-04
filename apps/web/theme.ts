@@ -24,11 +24,19 @@ export const lightColors = {
   surfaceBorder: "#E8E1D9",
   voteUp: "#7A9E6E",
   voteDown: "#C97C72",
-  // Dedicated, more saturated/darker marker color - distinct from the
-  // softer brand.terracotta used in UI chrome. Against real map tiles
-  // (full of Google's own red/orange/green POI icons) the softer brand
-  // tone blended in rather than standing out.
-  mapMarker: "#C2410C",
+  // Dedicated marker color - distinct from the softer brand.terracotta
+  // used in UI chrome. Against real map tiles (full of Google's own
+  // red/orange/green POI icons) brand.terracotta itself blended in rather
+  // than standing out, so this sits between the two: warmer and softer
+  // than the old safety-orange #C2410C, but still a good deal more
+  // saturated than the chrome tone.
+  mapMarker: "#D1653C",
+  // Marker drop shadow (replaces the old solid ink.900 stroke, which read
+  // as a hard outline rather than the "soft drop shadow" the design spec
+  // asks for) and the translucent halo ring around the selected marker.
+  // Both are rgba rather than hex because they sit over live map tiles.
+  mapMarkerShadow: "rgba(51,44,38,0.45)",
+  mapMarkerHalo: "rgba(209,101,60,0.32)",
   // Same hex as ink900 - a cluster bubble just needs to read as clearly
   // not a single terracotta marker; no green needed to do that.
   mapCluster: "#332C26",

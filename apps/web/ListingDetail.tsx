@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CaretDown, CaretUp, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
+
+// Clears the floating QueryHeader (spacing.lg top padding + a ~26px row +
+// spacing.sm bottom padding + its hairline).
+const HEADER_CLEARANCE = spacing.xxxl + spacing.sm;
+const SIDEBAR_WIDTH = 380;
 
 export interface ListingDetailProps {
   listing: ListingWithLocation | null;
@@ -13,7 +18,9 @@ export interface ListingDetailProps {
 
 type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
 
-// Opens when a map marker is tapped (see App.tsx). Comments are flat, no
+// Opens when a map marker is tapped (see App.tsx), as a sidebar docked to
+// the right edge rather than a centered modal - exploring the map is the
+// point of these screens, and a modal backdrop froze it. Comments are flat, no
 // threading (GLOSSARY.md). Voting/commenting require `user` - there's no
 // dedicated "get one listing" endpoint, so the score shown is whatever
 // App.tsx already had in its search results; a cast vote updates local
@@ -78,99 +85,99 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
   };
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.panel} onPress={() => {}}>
-          <View style={styles.headerRow}>
-            <Text style={styles.title}>{listing.location.name}</Text>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <X size={18} weight="bold" color={colors.ink600} />
-            </Pressable>
-          </View>
-          {listing.location.address && <Text style={styles.address}>{listing.location.address}</Text>}
-
-          <View style={styles.voteRow}>
-            <View style={styles.voteStepper}>
-              <Pressable
-                style={[styles.voteButton, myVote === 1 && styles.voteButtonUpActive]}
-                onPress={() => castVote(1)}
-                disabled={!user}
-              >
-                <CaretUp size={16} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
-              </Pressable>
-              <Text style={styles.score}>{localScore}</Text>
-              <Pressable
-                style={[styles.voteButton, myVote === -1 && styles.voteButtonDownActive]}
-                onPress={() => castVote(-1)}
-                disabled={!user}
-              >
-                <CaretDown size={16} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
-              </Pressable>
-            </View>
-            {!user && <Text style={styles.loginHint}>Log in to vote</Text>}
-          </View>
-
-          {error && <Text style={styles.error}>{error}</Text>}
-
-          <Text style={styles.sectionHeading}>Comments</Text>
-          {commentsLoading ? (
-            <ActivityIndicator color={colors.brandTerracotta} />
-          ) : (
-            <ScrollView style={styles.commentsList}>
-              {comments.length === 0 && <Text style={styles.meta}>No comments yet.</Text>}
-              {comments.map((c) => (
-                <View key={c.id} style={styles.commentRow}>
-                  <Text style={styles.commentText}>{c.body}</Text>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-
-          {user ? (
-            <View style={styles.commentForm}>
-              <TextInput
-                style={styles.commentInput}
-                placeholder="Add a comment..."
-                placeholderTextColor={colors.ink300}
-                value={commentBody}
-                onChangeText={setCommentBody}
-              />
-              <Pressable
-                style={[styles.submitButton, (!commentBody.trim() || posting) && styles.submitButtonDisabled]}
-                onPress={submitComment}
-                disabled={!commentBody.trim() || posting}
-              >
-                <Text style={styles.submitButtonText}>{posting ? "..." : "Post"}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Text style={styles.loginHint}>Log in to comment</Text>
-          )}
+    <View style={styles.panel}>
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>{listing.location.name}</Text>
+        <Pressable onPress={onClose} hitSlop={8}>
+          <X size={18} weight="bold" color={colors.ink600} />
         </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+      {listing.location.address && <Text style={styles.address}>{listing.location.address}</Text>}
+
+      <View style={styles.voteRow}>
+        <View style={styles.voteStepper}>
+          <Pressable
+            style={[styles.voteButton, myVote === 1 && styles.voteButtonUpActive]}
+            onPress={() => castVote(1)}
+            disabled={!user}
+          >
+            <CaretUp size={16} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
+          </Pressable>
+          <Text style={styles.score}>{localScore}</Text>
+          <Pressable
+            style={[styles.voteButton, myVote === -1 && styles.voteButtonDownActive]}
+            onPress={() => castVote(-1)}
+            disabled={!user}
+          >
+            <CaretDown size={16} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
+          </Pressable>
+        </View>
+        {!user && <Text style={styles.loginHint}>Log in to vote</Text>}
+      </View>
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      <Text style={styles.sectionHeading}>Comments</Text>
+      {commentsLoading ? (
+        <ActivityIndicator color={colors.brandTerracotta} />
+      ) : (
+        <ScrollView style={styles.commentsList}>
+          {comments.length === 0 && <Text style={styles.meta}>No comments yet.</Text>}
+          {comments.map((c) => (
+            <View key={c.id} style={styles.commentRow}>
+              <Text style={styles.commentText}>{c.body}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
+      {user ? (
+        <View style={styles.commentForm}>
+          <TextInput
+            style={styles.commentInput}
+            placeholder="Add a comment..."
+            placeholderTextColor={colors.ink300}
+            value={commentBody}
+            onChangeText={setCommentBody}
+          />
+          <Pressable
+            style={[styles.submitButton, (!commentBody.trim() || posting) && styles.submitButtonDisabled]}
+            onPress={submitComment}
+            disabled={!commentBody.trim() || posting}
+          >
+            <Text style={styles.submitButtonText}>{posting ? "..." : "Post"}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Text style={styles.loginHint}>Log in to comment</Text>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(51,44,38,0.4)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: spacing.lg,
-  },
+  // A docked sidebar rather than a centered modal: the map behind it stays
+  // pannable and its markers stay clickable while a listing is open, which
+  // a dimmed full-screen backdrop made impossible. It starts below the
+  // floating QueryHeader so the account/add controls in the header's right
+  // corner aren't covered.
   panel: {
-    width: "100%",
-    maxWidth: 420,
-    maxHeight: "80%",
+    position: "absolute",
+    top: HEADER_CLEARANCE,
+    right: 0,
+    bottom: 0,
+    width: SIDEBAR_WIDTH,
+    maxWidth: "100%",
     backgroundColor: colors.surfaceCard,
-    borderRadius: radius.card,
+    borderTopLeftRadius: radius.card,
+    borderBottomLeftRadius: radius.card,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.surfaceBorder,
     padding: spacing.lg,
     shadowColor: colors.ink900,
     shadowOpacity: 0.15,
     shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: -4, height: 0 },
     elevation: 6,
   },
   headerRow: {
@@ -238,8 +245,11 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm - 2,
     textTransform: "uppercase",
   },
+  // Fills whatever height is left between the vote row and the comment
+  // form - the sidebar is full-height, so a fixed 180px list left a big
+  // dead gap under it.
   commentsList: {
-    maxHeight: 180,
+    flex: 1,
   },
   commentRow: {
     paddingVertical: spacing.sm - 2,

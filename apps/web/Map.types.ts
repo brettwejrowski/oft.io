@@ -14,6 +14,11 @@ export interface MapViewProps {
   // not backed by our own Listing rows.
   googleResults?: MapListing[];
   initialRegion: { lat: number; lng: number };
+  // The listing whose detail sidebar is currently open, if any - that one
+  // marker gets the "selected" treatment (bigger, haloed) so it's obvious
+  // which pin the sidebar belongs to. Ignored when the id isn't in
+  // `listings` (e.g. its marker is currently inside a cluster).
+  selectedListingId?: string;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
   // Fires on a click/tap anywhere on the map background, including a
   // Google-owned POI icon (not one of our own markers - those go through

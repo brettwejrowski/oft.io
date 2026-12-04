@@ -170,6 +170,7 @@ export default function CommunityScreen() {
           listings={mapListings}
           googleResults={viewSettings.showGoogleResults ? googleResults : undefined}
           initialRegion={mapCenter}
+          selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
         />
