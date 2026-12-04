@@ -5,9 +5,11 @@ import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
-// Clears the floating QueryHeader (spacing.lg top padding + a ~26px row +
-// spacing.sm bottom padding + its hairline).
-const HEADER_CLEARANCE = spacing.xxxl + spacing.sm;
+// Clears the floating QueryHeader, plus a bit of breathing room - the
+// header's own box (padding + row + hairline) is only ~51px tall, but
+// butting the title right up against that edge read as cramped (same
+// 72px clearance used elsewhere for "sits below the header").
+const HEADER_CLEARANCE = 72;
 const SIDEBAR_WIDTH = 380;
 
 export interface ListingDetailProps {
