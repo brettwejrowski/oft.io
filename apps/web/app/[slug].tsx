@@ -47,6 +47,7 @@ export default function CommunityScreen() {
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
   const [related, setRelated] = useState<AllCommunities>([]);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -64,6 +65,7 @@ export default function CommunityScreen() {
           return [];
         }
         setCommunity(found);
+        setQuery(found.name);
         trpc.community.related.query({ communityId: found.id }).then(setRelated).catch(() => setRelated([]));
         return trpc.listing.listByCommunity.query({ communityId: found.id });
       })
@@ -125,21 +127,24 @@ export default function CommunityScreen() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
-  // The two moves that let this page and /search fluidly swap: adding a
-  // second community here means "actually, I want the intersection" - hand
-  // off to /search with both. Removing the only community leaves nothing
-  // to show, so there's nowhere to go but home.
-  const handleAddCommunity = useCallback(
-    (name: string) => {
-      if (!community) return;
-      router.replace(`/search?q=${encodeURIComponent(`${community.name} with ${name}`)}`);
+  // What lets this page and /search fluidly swap: editing the header's
+  // text to name a second community (or a different one entirely) hands
+  // off to /search, which resolves it (and redirects straight back here
+  // if that ever collapses to this same single community). Clearing it
+  // entirely (e.g. jump-deleting the only name) leaves nothing to show,
+  // so there's nowhere to go but home.
+  const handleQuerySubmit = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        router.replace("/");
+        return;
+      }
+      if (community && trimmed.toLowerCase() === community.name.toLowerCase()) return;
+      router.replace(`/search?q=${encodeURIComponent(trimmed)}`);
     },
     [community],
   );
-
-  const handleRemoveCommunity = useCallback(() => {
-    router.replace("/");
-  }, []);
 
   if (notFound) {
     return (
@@ -165,11 +170,10 @@ export default function CommunityScreen() {
       </View>
 
       <QueryHeader
-        segments={community ? [{ name: community.name, slug: community.slug, connector: null }] : []}
+        query={query}
+        onQueryChange={setQuery}
+        onSubmit={handleQuerySubmit}
         communities={allCommunities}
-        onRemove={handleRemoveCommunity}
-        onPillPress={(pillSlug) => router.push(`/${pillSlug}`)}
-        onAdd={handleAddCommunity}
         user={user}
         onAuthChange={setUser}
       />

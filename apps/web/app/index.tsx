@@ -11,16 +11,13 @@ import CommunityPill from "../CommunityPill";
 import CreateCommunityModal from "../CreateCommunityModal";
 import Wordmark from "../Wordmark";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
+import { buildCommunityNameRegex, computeGhostCompletion, hasConnector, splitIntoOverlaySegments } from "../queryHighlight";
 import { colors, fonts, radius, spacing } from "../theme";
 
 type Communities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 
 // Portland fallback - matches the seed data (packages/db/prisma/seed.ts).
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 // The landing page: a hero search box over a faint, non-interactive map of
 // your (guessed, editable) location, with existing/popular communities
@@ -99,58 +96,23 @@ export default function Home() {
   // Burgers") - word-bounded so a name can't light up as a false match
   // inside some other word, longest names first so one name can't shadow
   // a longer one that contains it.
-  const communityNameRegex = useMemo(() => {
-    if (communities.length === 0) return null;
-    const names = [...communities]
-      .sort((a, b) => b.name.length - a.name.length)
-      .map((c) => escapeRegExp(c.name));
-    return new RegExp(`\\b(${names.join("|")})\\b`, "gi");
-  }, [communities]);
+  const communityNameRegex = useMemo(() => buildCommunityNameRegex(communities), [communities]);
 
   // Splits the literal query into alternating [plain, matched, plain, ...]
-  // pieces - String.split with one capturing group guarantees that
-  // alternation, so parity alone tells us which pieces are real community
-  // names. Keeps every original character (spacing/casing included) so
-  // this can render as an exact visual replica of the input's own text.
-  const overlaySegments = useMemo(() => {
-    if (!communityNameRegex) return [{ text: query, matched: false }];
-    return query.split(communityNameRegex).map((text, i) => ({ text, matched: i % 2 === 1 }));
-  }, [query, communityNameRegex]);
+  // pieces so this can render as an exact visual replica of the input's
+  // own text, with only the real community names colored.
+  const overlaySegments = useMemo(() => splitIntoOverlaySegments(query, communityNameRegex), [query, communityNameRegex]);
 
-  // The inline ghost completion (e.g. the browser address bar) - only for
-  // the fragment currently being typed (after the last connector word), and
-  // only when that fragment is an unfinished prefix of some community name,
-  // not already an exact match (which the overlay above already colors).
-  // `completed` is the full query with that fragment finished out - what
-  // Tab accepts.
-  const ghostCompletion = useMemo(() => {
-    const lastConnector = [...query.matchAll(/\b(?:with|and|or)\b/gi)].pop();
-    const tailStart = lastConnector ? lastConnector.index + lastConnector[0].length : 0;
-    const afterConnector = query.slice(tailStart);
-    // trim() (used below for matching) drops this leading whitespace too -
-    // keep it separately so completing still leaves a space after "with"/
-    // "and"/"or" instead of jamming the two words together.
-    const leadingSpace = afterConnector.match(/^\s*/)?.[0] ?? "";
-    const tail = afterConnector.trim().toLowerCase();
-    if (!tail) return null;
-    if (communities.some((c) => c.name.toLowerCase() === tail)) return null;
-    const prefixMatch = communities.find((c) => c.name.toLowerCase().startsWith(tail));
-    if (!prefixMatch) return null;
-    return {
-      remainder: prefixMatch.name.slice(tail.length),
-      completed: query.slice(0, tailStart) + leadingSpace + prefixMatch.name,
-    };
-  }, [query, communities]);
+  // The inline ghost completion (e.g. the browser address bar) - `completed`
+  // is the full query with the in-progress fragment finished out, what Tab
+  // accepts.
+  const ghostCompletion = useMemo(() => computeGhostCompletion(query, communities), [query, communities]);
 
   // Only for a single bare term with zero matches, exact or fuzzy - a
   // multi-term query is ambiguous about what the new community's name
   // would even be, so that case just falls through to /search as usual.
   const showCreatePrompt =
-    communitiesLoaded &&
-    query.trim().length > 0 &&
-    !matchedCommunity &&
-    suggestions.length === 0 &&
-    !/\b(with|and|or)\b/i.test(query);
+    communitiesLoaded && query.trim().length > 0 && !matchedCommunity && suggestions.length === 0 && !hasConnector(query);
 
   const submitSearch = useCallback(() => {
     if (matchedCommunity) {

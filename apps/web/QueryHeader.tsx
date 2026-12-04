@@ -6,124 +6,89 @@ import type { Community, PublicUser } from "@oft/api";
 import AuthButton from "./AuthButton";
 import CreateCommunityModal from "./CreateCommunityModal";
 import Wordmark from "./Wordmark";
+import {
+  buildCommunityNameRegex,
+  communityEndingAt,
+  computeGhostCompletion,
+  hasConnector,
+  removeNameFromQuery,
+  splitIntoOverlaySegments,
+  type QueryCommunity,
+} from "./queryHighlight";
 import { colors, fonts, radius, spacing } from "./theme";
 
-export interface QueryHeaderSegment {
-  name: string;
-  slug: string;
-  // The literal word before this pill ("with"/"and"/"or"), or null for the
-  // first pill.
-  connector: string | null;
-}
-
-export interface QueryHeaderCommunity {
+export interface QueryHeaderCommunity extends QueryCommunity {
   id: string;
-  name: string;
-  slug: string;
 }
 
 export interface QueryHeaderProps {
-  segments: QueryHeaderSegment[];
+  // Fully controlled, like a TextInput - this component owns no
+  // resolved-community state of its own, only the raw text. Highlighting,
+  // click-to-navigate, and jump-delete are all derived from `query` +
+  // `communities` (same technique as the home page's search box).
+  query: string;
+  onQueryChange: (text: string) => void;
+  // Fires on Enter, and immediately after a jump-delete (that's a
+  // complete, decisive action, unlike an in-progress keystroke) - the
+  // caller decides what resolving to a new query should do (search.tsx:
+  // just keep searching; [slug].tsx: navigate to /search or home).
+  onSubmit: (text: string) => void;
   communities: QueryHeaderCommunity[];
-  onRemove: (index: number) => void;
-  onPillPress: (slug: string) => void;
-  onAdd: (name: string) => void;
   user: PublicUser | null;
   onAuthChange: (user: PublicUser | null) => void;
   loading?: boolean;
   error?: string | null;
+  // Shown only when nothing else (not even the create-prompt below)
+  // applies - e.g. a multi-term query that resolved to nothing.
   emptyText?: string;
-  // The raw, single-term query that resolved to nothing (search.tsx
-  // only) - lets the empty state offer to create it instead of just
-  // reporting the failure.
-  unresolvedQuery?: string;
 }
 
-const COLLAPSE_THRESHOLD = 2;
-
-// The single header shared by the community page (one pill) and the
-// search page (N pills, connectors) - same row as the "oft.io" wordmark,
-// not stacked below it. It's also how either page turns into the other:
-// adding a pill here is what takes a single community page into a
-// /search intersection, and removing pills back down to one is what
-// brings /search back to a plain community page (that redirect lives on
-// the search screen, since this component doesn't know about routing).
+// The single header shared by the community page (query = just that
+// community's name) and the search page (query = the full combined
+// string) - same row as the "oft.io" wordmark, not stacked below it.
+// Editing the text is also how either page turns into the other: the
+// caller's onSubmit decides whether that means "stay here" (search.tsx)
+// or "navigate" ([slug].tsx, when the text no longer names just the
+// current community).
 export default function QueryHeader({
-  segments,
+  query,
+  onQueryChange,
+  onSubmit,
   communities,
-  onRemove,
-  onPillPress,
-  onAdd,
   user,
   onAuthChange,
   loading,
   error,
   emptyText,
-  unresolvedQuery,
 }: QueryHeaderProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [addQuery, setAddQuery] = useState("");
-  // One modal shared by all three entry points this component owns (the
-  // global "+", the add-input's "Create ..." row, and the empty-state
-  // CTA) - "action" is how onCreated should react, since the right thing
-  // to do differs: extend the current pill list vs. just go look at the
-  // brand-new community.
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [createVisible, setCreateVisible] = useState(false);
   const [createInitialName, setCreateInitialName] = useState("");
-  const [createAction, setCreateAction] = useState<"navigate" | "add">("navigate");
 
-  const addQueryTrimmed = addQuery.trim();
-  const suggestions = addQueryTrimmed
-    ? communities
-        .filter((c) => !segments.some((s) => s.slug === c.slug))
-        .filter((c) => c.name.toLowerCase().includes(addQueryTrimmed.toLowerCase()))
-        .slice(0, 5)
-    : [];
-  const noAddMatches = addQueryTrimmed.length > 0 && suggestions.length === 0;
+  const communityNameRegex = buildCommunityNameRegex(communities);
+  const overlaySegments = splitIntoOverlaySegments(query, communityNameRegex);
+  const ghostCompletion = computeGhostCompletion(query, communities);
 
-  const openCreate = useCallback((initialName: string, action: "navigate" | "add") => {
+  // Same scope as the home page's prompt: only a single bare term with
+  // zero matches - exact OR fuzzy (so it doesn't fire while still
+  // mid-typing a prefix of a real name) - a multi-term query is ambiguous
+  // about what the new community's name would even be.
+  const trimmedQuery = query.trim().toLowerCase();
+  const hasFuzzyMatch = communities.some((c) => {
+    const name = c.name.toLowerCase();
+    return name.includes(trimmedQuery) || trimmedQuery.includes(name);
+  });
+  const showCreatePrompt = communities.length > 0 && trimmedQuery.length > 0 && !hasFuzzyMatch && !hasConnector(query);
+
+  const openCreate = useCallback((initialName: string) => {
     setCreateInitialName(initialName);
-    setCreateAction(action);
     setCreateVisible(true);
   }, []);
 
-  const handleCreated = useCallback(
-    (created: Community) => {
-      setCreateVisible(false);
-      setAdding(false);
-      setAddQuery("");
-      if (createAction === "add") {
-        onAdd(created.name);
-      } else {
-        router.push(`/${created.slug}`);
-      }
-    },
-    [createAction, onAdd],
-  );
-
-  const commitAdd = useCallback(
-    (name: string) => {
-      onAdd(name);
-      setAddQuery("");
-      setAdding(false);
-    },
-    [onAdd],
-  );
-
-  const submitAdd = useCallback(() => {
-    const q = addQuery.trim().toLowerCase();
-    if (!q) return;
-    const exact = communities.find((c) => c.name.toLowerCase() === q);
-    if (exact) {
-      commitAdd(exact.name);
-      return;
-    }
-    if (suggestions.length === 1) commitAdd(suggestions[0].name);
-  }, [addQuery, communities, suggestions, commitAdd]);
-
-  const visibleSegments = expanded ? segments : segments.slice(0, COLLAPSE_THRESHOLD);
-  const hiddenCount = segments.length - visibleSegments.length;
+  const handleCreated = useCallback((created: Community) => {
+    setCreateVisible(false);
+    router.push(`/${created.slug}`);
+  }, []);
 
   return (
     <View style={styles.header}>
@@ -131,106 +96,83 @@ export default function QueryHeader({
         <Pressable onPress={() => router.push("/")} hitSlop={8}>
           <Wordmark size={26} />
         </Pressable>
-        {segments.length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
+        {query.trim().length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
 
-        {/* Only the home search bar's TEXT treatment, not its box - no
-            border/background/icon here. Community names colored/bold
-            inline (not a filled chip), with a small "×" right after each
-            one to remove it, exactly like the overlay text rendering on
-            the home page. */}
-        <View style={styles.queryRow}>
-          <Text style={styles.queryText} numberOfLines={1}>
-            {visibleSegments.map((segment, i) => (
-              <Text key={segment.slug}>
-                {i > 0 && <Text style={styles.connectorText}>{(segment.connector ?? "with").toLowerCase()} </Text>}
-                <Text style={styles.matchedName} onPress={() => onPillPress(segment.slug)}>
-                  {segment.name}
+        <View style={styles.queryStack}>
+          <TextInput
+            style={styles.queryInput}
+            value={query}
+            onChangeText={onQueryChange}
+            onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+            onSubmitEditing={() => onSubmit(query)}
+            onKeyPress={(e) => {
+              if (e.nativeEvent.key === "Tab" && ghostCompletion) {
+                e.preventDefault();
+                onQueryChange(ghostCompletion.completed);
+                return;
+              }
+              // "Jump delete": backspace with the cursor right after a
+              // complete, recognized community name removes the whole
+              // name instead of just its last character.
+              if (e.nativeEvent.key === "Backspace" && selection.start === selection.end) {
+                const ending = communityEndingAt(query, selection.start, communities);
+                if (ending) {
+                  e.preventDefault();
+                  const next = removeNameFromQuery(query, ending.name);
+                  onQueryChange(next);
+                  onSubmit(next);
+                }
+              }
+            }}
+            placeholder="Search communities..."
+            placeholderTextColor={colors.ink300}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+          />
+          {/* A visual replica of the input's own text, drawn on top of it -
+              same technique as the home page: the real TextInput's text
+              stays fully transparent (but still focusable/typeable), and
+              this draws every visible character, coloring only recognized
+              community names. */}
+          <Text style={styles.overlayText} numberOfLines={1} pointerEvents="none">
+            {overlaySegments.map((seg, i) =>
+              seg.matched ? (
+                <Text
+                  key={i}
+                  style={styles.overlayMatched}
+                  pointerEvents="auto"
+                  onPress={() => {
+                    const match = communities.find((c) => c.name.toLowerCase() === seg.text.toLowerCase());
+                    if (match) router.push(`/${match.slug}`);
+                  }}
+                >
+                  {seg.text}
                 </Text>
-                <Text style={styles.removeX} onPress={() => onRemove(segments.indexOf(segment))}>
-                  {" "}
-                  ×
+              ) : (
+                <Text key={i} style={styles.overlayPlain}>
+                  {seg.text}
                 </Text>
-                {i < visibleSegments.length - 1 && <Text> </Text>}
-              </Text>
-            ))}
-            {!expanded && hiddenCount > 0 && (
-              <Text style={styles.moreIndicator} onPress={() => setExpanded(true)}>
-                {" "}
-                +{hiddenCount} more
-              </Text>
+              ),
             )}
+            {ghostCompletion && <Text style={styles.overlayGhost}>{ghostCompletion.remainder}</Text>}
           </Text>
-          {loading && <ActivityIndicator style={styles.spinner} size="small" color={colors.brandTerracotta} />}
-          {adding ? (
-            <View style={styles.addInputWrap}>
-              <TextInput
-                autoFocus
-                style={styles.addInput}
-                value={addQuery}
-                onChangeText={setAddQuery}
-                onSubmitEditing={submitAdd}
-                onBlur={() => {
-                  // Deferred: blurring (which a click on a suggestion row
-                  // below also causes, since Pressable is focusable) would
-                  // otherwise unmount this dropdown before that same
-                  // click's own handler ever runs. The delay just needs to
-                  // outlast that one click.
-                  setTimeout(() => {
-                    setAdding(false);
-                    setAddQuery("");
-                  }, 150);
-                }}
-                placeholder="Add a community..."
-                placeholderTextColor={colors.ink300}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-              />
-              {(suggestions.length > 0 || noAddMatches) && (
-                <View style={styles.suggestions}>
-                  {suggestions.map((c) => (
-                    <Pressable key={c.id} style={styles.suggestionRow} onPress={() => commitAdd(c.name)}>
-                      <Text style={styles.suggestionText}>{c.name}</Text>
-                    </Pressable>
-                  ))}
-                  {noAddMatches && (
-                    <Pressable
-                      style={styles.suggestionRow}
-                      onPress={() => openCreate(addQueryTrimmed, "add")}
-                    >
-                      <Plus size={12} weight="bold" color={colors.brandTerracottaDeep} />
-                      <Text style={styles.createRowText}>Create "{addQueryTrimmed}"</Text>
-                    </Pressable>
-                  )}
-                </View>
-              )}
-            </View>
-          ) : (
-            <Pressable onPress={() => setAdding(true)} hitSlop={8} style={styles.addButton}>
-              <Plus size={14} weight="bold" color={colors.ink600} />
-            </Pressable>
-          )}
-          <Pressable onPress={() => openCreate("", "navigate")} hitSlop={8} style={styles.createButton}>
-            <Plus size={14} weight="bold" color={colors.surfaceCard} />
-          </Pressable>
         </View>
 
+        {loading && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
+        <Pressable onPress={() => openCreate("")} hitSlop={8} style={styles.createButton}>
+          <Plus size={14} weight="bold" color={colors.surfaceCard} />
+        </Pressable>
         <AuthButton user={user} onAuthChange={onAuthChange} />
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
-      {!loading && segments.length === 0 && (
-        <View style={styles.emptyRow}>
-          {unresolvedQuery ? (
-            <>
-              <Text style={styles.empty}>No community called "{unresolvedQuery}" yet.</Text>
-              <Pressable onPress={() => openCreate(unresolvedQuery, "navigate")} hitSlop={8}>
-                <Text style={styles.createLink}>Create it</Text>
-              </Pressable>
-            </>
-          ) : (
-            emptyText && <Text style={styles.empty}>{emptyText}</Text>
-          )}
-        </View>
+      {showCreatePrompt ? (
+        <Pressable onPress={() => openCreate(query.trim())} hitSlop={8} style={styles.createPromptRow}>
+          <Plus size={13} weight="bold" color={colors.brandTerracottaDeep} />
+          <Text style={styles.createPromptText}>Create "{query.trim()}" as a new community</Text>
+        </Pressable>
+      ) : (
+        !loading && emptyText && <Text style={styles.empty}>{emptyText}</Text>
       )}
       <CreateCommunityModal
         visible={createVisible}
@@ -266,100 +208,40 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink600,
   },
-  queryRow: {
+  queryStack: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
+    position: "relative",
+    justifyContent: "center",
   },
-  queryText: {
-    flex: 1,
+  // Text fully transparent - the overlay below draws every visible
+  // character instead, so a recognized community name can be colored
+  // without the rest of the text changing.
+  queryInput: {
     fontFamily: fonts.body,
-    fontSize: 17,
+    fontSize: 16,
+    color: "transparent",
+    outlineWidth: 0,
+    ...Platform.select({ web: { caretColor: colors.ink900 }, default: {} }),
+  },
+  overlayText: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    fontFamily: fonts.body,
+    fontSize: 16,
+  },
+  overlayPlain: {
     color: colors.ink900,
   },
-  connectorText: {
-    color: colors.ink900,
-  },
-  // Same color/stroke treatment as the home page's overlay-matched
-  // community names - bold via a text-stroke (not a font-weight swap),
-  // so it doesn't reflow the line it's wrapped in.
-  matchedName: {
+  // Bold via a text-stroke (not a font-weight swap), so it doesn't reflow
+  // the line - same as the home page's matched-name treatment.
+  overlayMatched: {
     color: colors.brandTerracottaDeep,
     ...Platform.select({ web: { WebkitTextStroke: `0.6px ${colors.brandTerracottaDeep}` }, default: {} }),
   },
-  removeX: {
-    fontSize: 13,
+  overlayGhost: {
     color: colors.ink300,
   },
-  moreIndicator: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 14,
-    color: colors.ink600,
-  },
-  spinner: {
-    marginLeft: spacing.sm,
-  },
-  addButton: {
-    width: 26,
-    height: 26,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addInputWrap: {
-    position: "relative",
-  },
-  addInput: {
-    minWidth: 140,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.ink900,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.ink300,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xs,
-    outlineWidth: 0,
-  },
-  suggestions: {
-    position: "absolute",
-    top: "100%",
-    left: 0,
-    marginTop: spacing.xs,
-    minWidth: 180,
-    backgroundColor: colors.surfaceCard,
-    borderRadius: radius.card - 4,
-    overflow: "hidden",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  suggestionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
-  },
-  suggestionText: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 13,
-    color: colors.ink900,
-  },
-  createRowText: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 13,
-    color: colors.brandTerracottaDeep,
-  },
-  // The global "create a community" entry point - filled, distinct from
-  // the add-input's outlined "+" (adding an EXISTING community to this
-  // list) so the two don't read as the same action.
   createButton: {
     width: 26,
     height: 26,
@@ -368,13 +250,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyRow: {
+  createPromptRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
+    gap: spacing.xs,
     marginTop: spacing.xs,
   },
-  createLink: {
+  createPromptText: {
     fontFamily: fonts.bodySemibold,
     fontSize: 14,
     color: colors.brandTerracottaDeep,
@@ -382,6 +264,7 @@ const styles = StyleSheet.create({
   empty: {
     fontFamily: fonts.body,
     color: colors.ink600,
+    marginTop: spacing.xs,
   },
   error: {
     color: colors.voteDown,
