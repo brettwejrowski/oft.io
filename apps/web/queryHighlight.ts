@@ -66,6 +66,21 @@ export function matchedCommunityFor<T extends QueryCommunity>(query: string, com
   return communities.find((c) => c.name.toLowerCase() === q);
 }
 
+// Same as the home page's submitSearch: an exact match, or - failing
+// that - a single unambiguous fuzzy match, is "close enough" to jump
+// straight to that community on Enter instead of going through /search.
+export function fuzzyMatchCommunity<T extends QueryCommunity>(query: string, communities: T[]): T | undefined {
+  const q = query.trim().toLowerCase();
+  if (!q) return undefined;
+  const exact = communities.find((c) => c.name.toLowerCase() === q);
+  if (exact) return exact;
+  const fuzzy = communities.filter((c) => {
+    const name = c.name.toLowerCase();
+    return name.includes(q) || q.includes(name);
+  });
+  return fuzzy.length === 1 ? fuzzy[0] : undefined;
+}
+
 export function hasConnector(query: string): boolean {
   return /\b(with|and|or)\b/i.test(query);
 }

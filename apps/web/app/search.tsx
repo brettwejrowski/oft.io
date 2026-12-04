@@ -7,6 +7,7 @@ import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import QueryHeader from "../QueryHeader";
+import { fuzzyMatchCommunity } from "../queryHighlight";
 import { colors } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
@@ -95,6 +96,21 @@ export default function Search() {
     [result],
   );
 
+  // Same shortcut as the home page: a single unambiguous (exact or fuzzy)
+  // match jumps straight to that community instead of waiting on a
+  // debounced round-trip just to redirect right back.
+  const handleQuerySubmit = useCallback(
+    (text: string) => {
+      const fuzzy = fuzzyMatchCommunity(text, allCommunities);
+      if (fuzzy) {
+        router.replace(`/${fuzzy.slug}`);
+        return;
+      }
+      setQuery(text);
+    },
+    [allCommunities],
+  );
+
   return (
     <View style={styles.container}>
       <View style={StyleSheet.absoluteFill}>
@@ -104,7 +120,7 @@ export default function Search() {
       <QueryHeader
         query={query}
         onQueryChange={setQuery}
-        onSubmit={setQuery}
+        onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
         onAuthChange={setUser}
