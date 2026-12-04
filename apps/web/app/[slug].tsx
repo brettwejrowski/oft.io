@@ -125,6 +125,15 @@ export default function CommunityScreen() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
+  // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
+  // feeds the exact same pickedCoords the FAB's own "pick a spot on the
+  // map" flow uses, so the FAB's AddLocationModal pops open already
+  // resolving that place's real name/address, instead of Google's own
+  // default info-window bubble.
+  const handlePlaceClick = useCallback((placeId: string, latLng: { lat: number; lng: number }) => {
+    setPickedCoords({ ...latLng, placeId });
+  }, []);
+
   // What lets this page and /search fluidly swap: editing the header's
   // text to name a second community (or a different one entirely) hands
   // off to /search, which resolves it (and redirects straight back here
@@ -175,6 +184,7 @@ export default function CommunityScreen() {
           selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
+          onPlaceClick={handlePlaceClick}
         />
       </View>
 

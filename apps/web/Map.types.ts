@@ -28,6 +28,12 @@ export interface MapViewProps {
   // some "pick a location" mode; pass undefined the rest of the time
   // rather than always wiring a handler.
   onMapPress?: (coords: { lat: number; lng: number }, placeId?: string) => void;
+  // Fires specifically when a Google-owned POI icon is tapped while NOT in
+  // a "pick a location" mode (onMapPress takes priority when both would
+  // otherwise apply) - replaces Google's own default info-window bubble
+  // with the caller's own "add this as a location" UI instead. Web only;
+  // react-native-maps has no equivalent concept of a tappable POI icon.
+  onPlaceClick?: (placeId: string, latLng: { lat: number; lng: number }) => void;
   // false disables pan/zoom/click - used for the home page's decorative
   // backdrop map, which isn't meant to be explored.
   interactive?: boolean;

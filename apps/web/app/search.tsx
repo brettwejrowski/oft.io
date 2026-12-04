@@ -107,6 +107,15 @@ export default function Search() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
+  // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
+  // feeds the same pickedCoords the header's own "pick a spot on the map"
+  // flow uses, so its AddLocationModal pops open already resolving that
+  // place's real name/address, instead of Google's own default
+  // info-window bubble.
+  const handlePlaceClick = useCallback((placeId: string, latLng: { lat: number; lng: number }) => {
+    setPickedCoords({ ...latLng, placeId });
+  }, []);
+
   // Same shortcut as the home page: a single unambiguous (exact or fuzzy)
   // match jumps straight to that community instead of waiting on a
   // debounced round-trip just to redirect right back.
@@ -131,6 +140,7 @@ export default function Search() {
           selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
+          onPlaceClick={handlePlaceClick}
         />
       </View>
 

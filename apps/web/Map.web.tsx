@@ -235,6 +235,7 @@ export default function MapView({
   selectedListingId,
   onMarkerPress,
   onMapPress,
+  onPlaceClick,
   interactive = true,
   faded = false,
 }: MapViewProps) {
@@ -266,16 +267,28 @@ export default function MapView({
           clickableIcons={interactive}
           keyboardShortcuts={interactive}
           onClick={
-            onMapPress
+            interactive
               ? (e) => {
                   if (!e.detail.latLng) return;
-                  // A click on a Google POI icon still goes through
-                  // onMapPress (with its placeId) rather than falling
-                  // through to Google's own default info window - the
-                  // caller can fetch that place's real details instead of
-                  // just the raw coordinates under the pin.
-                  if (e.detail.placeId) e.stop();
-                  onMapPress(e.detail.latLng, e.detail.placeId ?? undefined);
+                  if (onMapPress) {
+                    // A click on a Google POI icon still goes through
+                    // onMapPress (with its placeId) rather than falling
+                    // through to Google's own default info window - the
+                    // caller can fetch that place's real details instead of
+                    // just the raw coordinates under the pin.
+                    if (e.detail.placeId) e.stop();
+                    onMapPress(e.detail.latLng, e.detail.placeId ?? undefined);
+                    return;
+                  }
+                  // Not in a "pick a location" mode - a POI click still
+                  // shouldn't fall through to Google's own default info
+                  // window (see onPlaceClick's doc comment); a blank-map
+                  // click with nothing listening for it is a no-op, same
+                  // as before.
+                  if (e.detail.placeId && onPlaceClick) {
+                    e.stop();
+                    onPlaceClick(e.detail.placeId, e.detail.latLng);
+                  }
                 }
               : undefined
           }
