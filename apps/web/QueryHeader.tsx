@@ -67,6 +67,7 @@ export default function QueryHeader({
 
   const communityNameRegex = buildCommunityNameRegex(communities);
   const overlaySegments = splitIntoOverlaySegments(query, communityNameRegex);
+  const matchedCount = overlaySegments.filter((s) => s.matched).length;
   const ghostCompletion = computeGhostCompletion(query, communities);
 
   // Same scope as the home page's prompt: only a single bare term with
@@ -138,17 +139,27 @@ export default function QueryHeader({
           <Text style={styles.overlayText} numberOfLines={1} pointerEvents="none">
             {overlaySegments.map((seg, i) =>
               seg.matched ? (
-                <Text
-                  key={i}
-                  style={styles.overlayMatched}
-                  pointerEvents="auto"
-                  onPress={() => {
-                    const match = communities.find((c) => c.name.toLowerCase() === seg.text.toLowerCase());
-                    if (match) router.push(`/${match.slug}`);
-                  }}
-                >
-                  {seg.text}
-                </Text>
+                // The sole community in the box is the one you're already
+                // viewing - styled identically, but not a link to itself
+                // (no onPress, so a click just places the cursor like any
+                // other text instead of navigating nowhere).
+                matchedCount === 1 ? (
+                  <Text key={i} style={[styles.overlayMatched, styles.overlayMatchedCurrent]}>
+                    {seg.text}
+                  </Text>
+                ) : (
+                  <Text
+                    key={i}
+                    style={[styles.overlayMatched, styles.overlayMatchedLink]}
+                    pointerEvents="auto"
+                    onPress={() => {
+                      const match = communities.find((c) => c.name.toLowerCase() === seg.text.toLowerCase());
+                      if (match) router.push(`/${match.slug}`);
+                    }}
+                  >
+                    {seg.text}
+                  </Text>
+                )
               ) : (
                 <Text key={i} style={styles.overlayPlain}>
                   {seg.text}
@@ -238,6 +249,15 @@ const styles = StyleSheet.create({
   overlayMatched: {
     color: colors.brandTerracottaDeep,
     ...Platform.select({ web: { WebkitTextStroke: `0.6px ${colors.brandTerracottaDeep}` }, default: {} }),
+  },
+  // Same look either way - only the hover affordance differs, since one
+  // is a link to another page and the other is just the text you're
+  // currently editing.
+  overlayMatchedLink: {
+    ...Platform.select({ web: { cursor: "pointer" }, default: {} }),
+  },
+  overlayMatchedCurrent: {
+    ...Platform.select({ web: { cursor: "text" }, default: {} }),
   },
   overlayGhost: {
     color: colors.ink300,
