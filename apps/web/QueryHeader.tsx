@@ -1,10 +1,9 @@
-import { Fragment, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { router } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { Plus } from "phosphor-react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { MagnifyingGlass, Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
 import AuthButton from "./AuthButton";
-import CommunityPill from "./CommunityPill";
 import CreateCommunityModal from "./CreateCommunityModal";
 import Wordmark from "./Wordmark";
 import { colors, fonts, radius, spacing } from "./theme";
@@ -129,28 +128,41 @@ export default function QueryHeader({
   return (
     <View style={styles.header}>
       <View style={styles.row}>
-        <View style={styles.breadcrumbRow}>
-          <Pressable onPress={() => router.push("/")} hitSlop={8}>
-            <Wordmark size={26} />
-          </Pressable>
-          {segments.length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
-          <View style={[styles.pillRow, expanded && styles.pillRowExpanded]}>
-            {visibleSegments.map((segment, i) => (
-              <Fragment key={segment.slug}>
-                {i > 0 && <Text style={styles.connector}>{(segment.connector ?? "with").toLowerCase()}</Text>}
-                <CommunityPill
-                  name={segment.name}
-                  onPress={() => onPillPress(segment.slug)}
-                  onRemove={() => onRemove(segments.indexOf(segment))}
-                />
-              </Fragment>
-            ))}
-            {!expanded && hiddenCount > 0 && (
-              <Pressable onPress={() => setExpanded(true)} hitSlop={8}>
-                <Text style={styles.moreIndicator}>+{hiddenCount} more</Text>
-              </Pressable>
-            )}
-            {loading && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
+        <Pressable onPress={() => router.push("/")} hitSlop={8}>
+          <Wordmark size={26} />
+        </Pressable>
+        {segments.length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
+
+        {/* Same pill-box treatment as the home search bar: a magnifying
+            glass icon, then plain text where each community name is
+            colored/bold inline (not a filled chip) and a small "×"
+            right after it removes that one, exactly like the overlay
+            text rendering on the home page. */}
+        <View style={styles.searchBar}>
+          <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
+          <View style={styles.searchBarContent}>
+            <Text style={styles.queryText} numberOfLines={1}>
+              {visibleSegments.map((segment, i) => (
+                <Text key={segment.slug}>
+                  {i > 0 && <Text style={styles.connectorText}>{(segment.connector ?? "with").toLowerCase()} </Text>}
+                  <Text style={styles.matchedName} onPress={() => onPillPress(segment.slug)}>
+                    {segment.name}
+                  </Text>
+                  <Text style={styles.removeX} onPress={() => onRemove(segments.indexOf(segment))}>
+                    {" "}
+                    ×
+                  </Text>
+                  {i < visibleSegments.length - 1 && <Text> </Text>}
+                </Text>
+              ))}
+              {!expanded && hiddenCount > 0 && (
+                <Text style={styles.moreIndicator} onPress={() => setExpanded(true)}>
+                  {" "}
+                  +{hiddenCount} more
+                </Text>
+              )}
+            </Text>
+            {loading && <ActivityIndicator style={styles.spinner} size="small" color={colors.brandTerracotta} />}
           </View>
           {adding ? (
             <View style={styles.addInputWrap}>
@@ -205,6 +217,7 @@ export default function QueryHeader({
             <Plus size={14} weight="bold" color={colors.surfaceCard} />
           </Pressable>
         </View>
+
         <AuthButton user={user} onAuthChange={onAuthChange} />
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
@@ -248,14 +261,7 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-  },
-  breadcrumbRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "nowrap",
     gap: spacing.sm,
   },
   chevron: {
@@ -263,25 +269,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink600,
   },
-  pillRow: {
+  // Exactly the home search bar's pill: same background/border/radius/
+  // padding/shadow - the "inside" (icon + text) now matches too, instead
+  // of a row of filled CommunityPill chips.
+  searchBar: {
+    flex: 1,
     flexDirection: "row",
-    flexWrap: "nowrap",
-    overflow: "hidden",
     alignItems: "center",
     gap: spacing.sm,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md + 4,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
-  pillRowExpanded: {
-    flexWrap: "wrap",
+  searchBarContent: {
+    flex: 1,
   },
-  connector: {
+  queryText: {
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.ink600,
+    fontSize: 17,
+    color: colors.ink900,
+  },
+  connectorText: {
+    color: colors.ink900,
+  },
+  // Same color/stroke treatment as the home page's overlay-matched
+  // community names - bold via a text-stroke (not a font-weight swap),
+  // so it doesn't reflow the line it's wrapped in.
+  matchedName: {
+    color: colors.brandTerracottaDeep,
+    ...Platform.select({ web: { WebkitTextStroke: `0.6px ${colors.brandTerracottaDeep}` }, default: {} }),
+  },
+  removeX: {
+    fontSize: 13,
+    color: colors.ink300,
   },
   moreIndicator: {
     fontFamily: fonts.bodySemibold,
     fontSize: 14,
     color: colors.ink600,
+  },
+  spinner: {
+    marginLeft: spacing.sm,
   },
   addButton: {
     width: 26,
