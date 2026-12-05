@@ -119,80 +119,90 @@ export default function QueryHeader({
   return (
     <View style={styles.header}>
       <View style={styles.row}>
-        <Pressable onPress={() => router.push("/")} hitSlop={8} style={styles.wordmarkPress}>
-          <Wordmark size={26} />
-        </Pressable>
-        {query.trim().length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
+        {/* alignItems: "baseline" here, not on the outer row - that's
+            what actually aligns differently-sized/fonted text onto one
+            shared baseline (letting the browser use each font's real
+            metrics instead of a hand-tuned offset that only happens to
+            work for one particular community name), but it would also
+            pull the icon buttons in the outer row down to their own
+            bottom edge, since a plain View has no text baseline of its
+            own to align by. */}
+        <View style={styles.textGroup}>
+          <Pressable onPress={() => router.push("/")} hitSlop={8}>
+            <Wordmark size={26} />
+          </Pressable>
+          {query.trim().length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
 
-        <View style={styles.queryStack}>
-          <TextInput
-            style={styles.queryInput}
-            value={query}
-            onChangeText={onQueryChange}
-            onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
-            onSubmitEditing={() => onSubmit(query)}
-            onKeyPress={(e) => {
-              if (e.nativeEvent.key === "Tab" && ghostCompletion) {
-                e.preventDefault();
-                onQueryChange(ghostCompletion.completed);
-                return;
-              }
-              // "Jump delete": backspace with the cursor right after a
-              // complete, recognized community name removes the whole
-              // name instead of just its last character.
-              if (e.nativeEvent.key === "Backspace" && selection.start === selection.end) {
-                const ending = communityEndingAt(query, selection.start, communities);
-                if (ending) {
+          <View style={styles.queryStack}>
+            <TextInput
+              style={styles.queryInput}
+              value={query}
+              onChangeText={onQueryChange}
+              onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+              onSubmitEditing={() => onSubmit(query)}
+              onKeyPress={(e) => {
+                if (e.nativeEvent.key === "Tab" && ghostCompletion) {
                   e.preventDefault();
-                  const next = removeNameFromQuery(query, ending.name);
-                  onQueryChange(next);
-                  onSubmit(next);
+                  onQueryChange(ghostCompletion.completed);
+                  return;
                 }
-              }
-            }}
-            placeholder="Search communities..."
-            placeholderTextColor={colors.ink300}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-          />
-          {/* A visual replica of the input's own text, drawn on top of it -
-              same technique as the home page: the real TextInput's text
-              stays fully transparent (but still focusable/typeable), and
-              this draws every visible character, coloring only recognized
-              community names. */}
-          <Text style={styles.overlayText} numberOfLines={1} pointerEvents="none">
-            {overlaySegments.map((seg, i) =>
-              seg.matched ? (
-                // The sole community in the box is the one you're already
-                // viewing - styled identically, but not a link to itself
-                // (no onPress, so a click just places the cursor like any
-                // other text instead of navigating nowhere).
-                matchedCount === 1 ? (
-                  <Text key={i} style={[styles.overlayMatched, styles.overlayMatchedCurrent]}>
-                    {seg.text}
-                  </Text>
+                // "Jump delete": backspace with the cursor right after a
+                // complete, recognized community name removes the whole
+                // name instead of just its last character.
+                if (e.nativeEvent.key === "Backspace" && selection.start === selection.end) {
+                  const ending = communityEndingAt(query, selection.start, communities);
+                  if (ending) {
+                    e.preventDefault();
+                    const next = removeNameFromQuery(query, ending.name);
+                    onQueryChange(next);
+                    onSubmit(next);
+                  }
+                }
+              }}
+              placeholder="Search communities..."
+              placeholderTextColor={colors.ink300}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+            />
+            {/* A visual replica of the input's own text, drawn on top of it -
+                same technique as the home page: the real TextInput's text
+                stays fully transparent (but still focusable/typeable), and
+                this draws every visible character, coloring only recognized
+                community names. */}
+            <Text style={styles.overlayText} numberOfLines={1} pointerEvents="none">
+              {overlaySegments.map((seg, i) =>
+                seg.matched ? (
+                  // The sole community in the box is the one you're already
+                  // viewing - styled identically, but not a link to itself
+                  // (no onPress, so a click just places the cursor like any
+                  // other text instead of navigating nowhere).
+                  matchedCount === 1 ? (
+                    <Text key={i} style={[styles.overlayMatched, styles.overlayMatchedCurrent]}>
+                      {seg.text}
+                    </Text>
+                  ) : (
+                    <Text
+                      key={i}
+                      style={[styles.overlayMatched, styles.overlayMatchedLink]}
+                      pointerEvents="auto"
+                      onPress={() => {
+                        const match = communities.find((c) => c.name.toLowerCase() === seg.text.toLowerCase());
+                        if (match) router.push(`/${match.slug}`);
+                      }}
+                    >
+                      {seg.text}
+                    </Text>
+                  )
                 ) : (
-                  <Text
-                    key={i}
-                    style={[styles.overlayMatched, styles.overlayMatchedLink]}
-                    pointerEvents="auto"
-                    onPress={() => {
-                      const match = communities.find((c) => c.name.toLowerCase() === seg.text.toLowerCase());
-                      if (match) router.push(`/${match.slug}`);
-                    }}
-                  >
+                  <Text key={i} style={styles.overlayPlain}>
                     {seg.text}
                   </Text>
-                )
-              ) : (
-                <Text key={i} style={styles.overlayPlain}>
-                  {seg.text}
-                </Text>
-              ),
-            )}
-            {ghostCompletion && <Text style={styles.overlayGhost}>{ghostCompletion.remainder}</Text>}
-          </Text>
+                ),
+              )}
+              {ghostCompletion && <Text style={styles.overlayGhost}>{ghostCompletion.remainder}</Text>}
+            </Text>
+          </View>
         </View>
 
         {loading && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
@@ -249,14 +259,18 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   // Fraunces (the wordmark's display font) and Figtree (everything else
-  // in this row) don't share a baseline even at equal line-heights - the
-  // two fonts' own ascent/descent metrics differ, so centering their line
-  // boxes still visibly reads as the wordmark sitting a few px low.
-  // Empirically measured (canvas actualBoundingBox + on-screen baseline
-  // comparison) against this row's specific 26px/16px pairing - not a
-  // generic fix, just this header's exact font/size combination.
-  wordmarkPress: {
-    transform: [{ translateY: -4 }],
+  // here) don't share a baseline at any shared line-height - their
+  // ascent/descent ratios just differ. alignItems: "baseline" on this
+  // inner group (not the outer row - see its own comment above) lets the
+  // browser align them using each font's real metrics, which is correct
+  // regardless of which community name is actually showing; a hand-tuned
+  // pixel offset (the previous approach here) only ever matched the one
+  // string of text it was measured against.
+  textGroup: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: spacing.sm,
   },
   chevron: {
     fontFamily: fonts.bodySemibold,
