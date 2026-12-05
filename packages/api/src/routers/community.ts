@@ -207,17 +207,19 @@ export const communityRouter = router({
 
       const communities = await prisma.community.findMany();
       // Hand-tuned starting point, not a precise boundary: plain
-      // character-bigram Dice can't cleanly separate "genuinely similar
-      // name" from "coincidentally shares a common word" (e.g. two
-      // "...Bars" communities can out-score a real near-duplicate). This
-      // is a non-blocking suggestion, not a hard gate, so false
-      // negatives/positives at the margin are an acceptable tradeoff.
+      // character-bigram Dice is good at catching typos/near-misspellings
+      // ("Mini Golf" / "Mimi Golf") but is too diffuse to catch two names
+      // that share one real word out of several ("Pool Tables" /
+      // "Shooting Pool" scores well under this on bigrams alone, since
+      // "Shooting" contributes a lot of non-overlapping bigram mass) - so
+      // a shared significant word is its own, separate inclusion
+      // criterion below, not folded into the threshold.
       const threshold = 0.35;
 
       return communities
         .filter((c) => c.name.toLowerCase() !== name.toLowerCase())
         .map((c) => ({ community: c, score: diceCoefficient(name, c.name) }))
-        .filter((r) => r.score > threshold)
+        .filter((r) => r.score > threshold || sharesSignificantWord(name, r.community.name))
         .sort((a, b) => b.score - a.score)
         .slice(0, 5)
         .map((r) => serializeCommunity(r.community));
@@ -231,6 +233,26 @@ function bigrams(s: string): string[] {
     grams.push(lower.slice(i, i + 2));
   }
   return grams;
+}
+
+// Whole-word overlap, ignoring short filler words ("a", "the", ...) that
+// would otherwise match almost anything - "Pool" in "Pool Tables" vs
+// "Shooting Pool" is exactly the kind of match this is for.
+function significantWords(s: string): Set<string> {
+  return new Set(
+    s
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4),
+  );
+}
+
+function sharesSignificantWord(a: string, b: string): boolean {
+  const wordsB = significantWords(b);
+  for (const word of significantWords(a)) {
+    if (wordsB.has(word)) return true;
+  }
+  return false;
 }
 
 // Dice's coefficient: 2 * |shared bigrams| / (|bigrams(a)| + |bigrams(b)|).
