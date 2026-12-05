@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     right: 0,
     paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingBottom: spacing.lg,
     backgroundColor: `${colors.surfaceCard}F5`,
     borderBottomWidth: 1,
     borderBottomColor: colors.surfaceBorder,
@@ -272,16 +272,22 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     gap: spacing.sm,
   },
+  // A further 1px nudge on top of the baseline alignment above - true
+  // baseline match still read as sitting a touch low next to the
+  // wordmark's heavier display weight, which is an optical/perceptual
+  // correction baseline math alone doesn't account for.
   chevron: {
     fontFamily: fonts.bodySemibold,
     fontSize: 16,
     lineHeight: 16,
     color: colors.ink600,
+    transform: [{ translateY: -1 }],
   },
   queryStack: {
     flex: 1,
     position: "relative",
     justifyContent: "center",
+    transform: [{ translateY: -1 }],
   },
   // Text fully transparent - the overlay below draws every visible
   // character instead, so a recognized community name can be colored
