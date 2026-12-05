@@ -131,7 +131,7 @@ export default function QueryHeader({
           <Pressable onPress={() => router.push("/")} hitSlop={8}>
             <Wordmark size={26} />
           </Pressable>
-          {query.trim().length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
+          <Text style={styles.chevron}> {"›"} </Text>
 
           <View style={styles.queryStack}>
             <TextInput
