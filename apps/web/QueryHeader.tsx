@@ -119,7 +119,7 @@ export default function QueryHeader({
   return (
     <View style={styles.header}>
       <View style={styles.row}>
-        <Pressable onPress={() => router.push("/")} hitSlop={8}>
+        <Pressable onPress={() => router.push("/")} hitSlop={8} style={styles.wordmarkPress}>
           <Wordmark size={26} />
         </Pressable>
         {query.trim().length > 0 && <Text style={styles.chevron}> {"›"} </Text>}
@@ -247,6 +247,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
+  },
+  // Fraunces (the wordmark's display font) and Figtree (everything else
+  // in this row) don't share a baseline even at equal line-heights - the
+  // two fonts' own ascent/descent metrics differ, so centering their line
+  // boxes still visibly reads as the wordmark sitting a few px low.
+  // Empirically measured (canvas actualBoundingBox + on-screen baseline
+  // comparison) against this row's specific 26px/16px pairing - not a
+  // generic fix, just this header's exact font/size combination.
+  wordmarkPress: {
+    transform: [{ translateY: -4 }],
   },
   chevron: {
     fontFamily: fonts.bodySemibold,
