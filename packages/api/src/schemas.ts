@@ -78,6 +78,19 @@ export const commentSchema = z.object({
 });
 export type Comment = z.infer<typeof commentSchema>;
 
+// Enriched shapes for the moderator review panel (moderation.review) -
+// not used by any public endpoint, which is why these carry the full
+// Location/creator context inline rather than living on listingSchema/
+// commentSchema themselves.
+export const moderationListingSchema = listingWithLocationSchema.extend({ createdBy: publicUserSchema });
+export type ModerationListing = z.infer<typeof moderationListingSchema>;
+
+export const moderationCommentSchema = commentSchema.extend({
+  user: publicUserSchema,
+  listing: listingWithLocationSchema,
+});
+export type ModerationComment = z.infer<typeof moderationCommentSchema>;
+
 export const mapBoundsSchema = z.object({
   north: z.number(),
   south: z.number(),

@@ -6,6 +6,7 @@ import { voteRouter } from "./routers/vote.js";
 import { commentRouter } from "./routers/comment.js";
 import { searchRouter } from "./routers/search.js";
 import { userRouter } from "./routers/user.js";
+import { moderationRouter } from "./routers/moderation.js";
 
 export const appRouter = router({
   community: communityRouter,
@@ -15,6 +16,7 @@ export const appRouter = router({
   comment: commentRouter,
   search: searchRouter,
   user: userRouter,
+  moderation: moderationRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -28,4 +28,21 @@ export const commentRouter = router({
       });
       return serializeComment(comment);
     }),
+
+  // After-the-fact moderation (same pattern as listing.ts's remove): any
+  // Moderator of the Comment's Listing's Community can remove it.
+  remove: protectedProcedure
+    .input(z.object({ commentId: z.string() }))
+    .output(z.void())
+    .mutation(async ({ input, ctx }) => {
+      const comment = await prisma.comment.findUnique({ where: { id: input.commentId }, include: { listing: true } });
+      if (!comment) throw new TRPCError({ code: "NOT_FOUND" });
+      const isModerator = await prisma.moderator.findUnique({
+        where: { userId_communityId: { userId: ctx.user.id, communityId: comment.listing.communityId } },
+      });
+      if (!isModerator) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Not a moderator of this community" });
+      }
+      await prisma.comment.delete({ where: { id: input.commentId } });
+    }),
 });

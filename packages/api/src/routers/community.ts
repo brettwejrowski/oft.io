@@ -1,8 +1,20 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../trpc.js";
 import { communitySchema } from "../schemas.js";
 import { prisma } from "../store.js";
 import { serializeCommunity } from "../serialize.js";
+
+// Same inline check as listing.ts's remove - no shared helper yet since
+// this is the only other place it's needed.
+async function requireModerator(userId: string, communityId: string) {
+  const isModerator = await prisma.moderator.findUnique({
+    where: { userId_communityId: { userId, communityId } },
+  });
+  if (!isModerator) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Not a moderator of this community" });
+  }
+}
 
 function slugify(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -78,5 +90,34 @@ export const communityRouter = router({
         },
       });
       return serializeCommunity(community);
+    }),
+
+  // Renames a Community - any Moderator, not creator-only (same "Moderator"
+  // role as everything else; see GLOSSARY.md). The slug stays put on
+  // purpose: changing it would break every existing link/bookmark to this
+  // community, and nothing about renaming requires a new URL.
+  update: protectedProcedure
+    .input(z.object({ communityId: z.string(), name: z.string().min(1) }))
+    .output(communitySchema)
+    .mutation(async ({ input, ctx }) => {
+      await requireModerator(ctx.user.id, input.communityId);
+      const community = await prisma.community.update({
+        where: { id: input.communityId },
+        data: { name: input.name },
+      });
+      return serializeCommunity(community);
+    }),
+
+  // Lets the frontend decide whether to show moderator-only UI (rename,
+  // the review panel) without speculatively fetching moderator-only data
+  // just to see if it 403s.
+  isModerator: protectedProcedure
+    .input(z.object({ communityId: z.string() }))
+    .output(z.boolean())
+    .query(async ({ input, ctx }) => {
+      const mod = await prisma.moderator.findUnique({
+        where: { userId_communityId: { userId: ctx.user.id, communityId: input.communityId } },
+      });
+      return mod !== null;
     }),
 });
