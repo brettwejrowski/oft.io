@@ -65,14 +65,25 @@ export const locationRouter = router({
         include: { externalLinks: true },
       });
 
+      // Submitting is an explicit upvote (GLOSSARY.md, Vote): a brand-new
+      // Listing starts at score 1 with a real Vote row backing it, not a
+      // bare `score: 0` that only looks voted-on. Checked explicitly
+      // (rather than branching on upsert's own create/update) so a dedup
+      // hit against an already-existing Listing - this same place already
+      // in that Community - doesn't also cast a second vote for it.
       const listings = await Promise.all(
-        input.communityIds.map((communityId) =>
-          prisma.listing.upsert({
+        input.communityIds.map(async (communityId) => {
+          const existing = await prisma.listing.findUnique({
             where: { locationId_communityId: { locationId: location.id, communityId } },
-            update: {},
-            create: { locationId: location.id, communityId, createdById: ctx.user.id },
-          }),
-        ),
+          });
+          if (existing) return existing;
+
+          const listing = await prisma.listing.create({
+            data: { locationId: location.id, communityId, createdById: ctx.user.id, score: 1 },
+          });
+          await prisma.vote.create({ data: { listingId: listing.id, userId: ctx.user.id, value: 1 } });
+          return listing;
+        }),
       );
 
       return { location: serializeLocation(location), listings: listings.map(serializeListing) };
