@@ -159,7 +159,7 @@ export default function QueryHeader({
                   }
                 }
               }}
-              placeholder="Search communities..."
+              placeholder="Search..."
               placeholderTextColor={colors.ink300}
               autoCapitalize="none"
               autoCorrect={false}

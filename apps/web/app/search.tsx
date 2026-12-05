@@ -158,7 +158,7 @@ export default function Search() {
         onAuthChange={setUser}
         loading={loading}
         error={error}
-        emptyText={result && result.communities.length === 0 ? "No communities matched." : undefined}
+        emptyText={result && result.communities.length === 0 ? "No matches." : undefined}
         center={mapCenter}
         onLocationAdded={runSearch}
         pickedCoords={pickedCoords}
