@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput } from "react-native";
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { router } from "expo-router";
 import type { Community, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
+import CommunityPill from "./CommunityPill";
 import { colors, fonts, radius, spacing } from "./theme";
 
 export interface CreateCommunityModalProps {
@@ -15,6 +17,8 @@ export interface CreateCommunityModalProps {
   onCreated: (community: Community) => void;
 }
 
+const DEBOUNCE_MS = 300;
+
 // One modal shared by every "create a community" entry point (home
 // search, home chip row, the global "+" next to the account icon, the
 // community/search header's add-input, and the /search empty state) -
@@ -26,6 +30,7 @@ export default function CreateCommunityModal({ visible, initialName, user, onClo
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Community[]>([]);
 
   // Re-seed from initialName each time the modal opens, rather than once -
   // the same modal instance gets reused across entry points that seed
@@ -35,14 +40,38 @@ export default function CreateCommunityModal({ visible, initialName, user, onClo
       setName(initialName);
       setDescription("");
       setError(null);
+      setSuggestions([]);
     }
   }, [visible, initialName]);
+
+  // "Did you mean?" - debounced, name-only similarity check (suggestSimilar,
+  // not the Jaccard `related` query) so a likely duplicate surfaces before
+  // anyone bothers filling in a description. Purely optional: it never
+  // blocks typing or submitting a genuinely new community.
+  useEffect(() => {
+    if (!visible || !name.trim()) {
+      setSuggestions([]);
+      return;
+    }
+    const timeout = setTimeout(() => {
+      trpc.community.suggestSimilar.query({ name: name.trim() }).then(setSuggestions).catch(() => setSuggestions([]));
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [visible, name]);
 
   const close = useCallback(() => {
     setSubmitting(false);
     setError(null);
     onClose();
   }, [onClose]);
+
+  const goToSuggestion = useCallback(
+    (suggestion: Community) => {
+      close();
+      router.push(`/${suggestion.slug}`);
+    },
+    [close],
+  );
 
   const submit = useCallback(() => {
     if (!name.trim()) return;
@@ -75,6 +104,16 @@ export default function CreateCommunityModal({ visible, initialName, user, onClo
                 onChangeText={setName}
                 onSubmitEditing={submit}
               />
+              {suggestions.length > 0 && (
+                <>
+                  <Text style={styles.suggestLabel}>Did you mean one of these?</Text>
+                  <View style={styles.suggestRow}>
+                    {suggestions.map((s) => (
+                      <CommunityPill key={s.id} name={s.name} onPress={() => goToSuggestion(s)} />
+                    ))}
+                  </View>
+                </>
+              )}
               <TextInput
                 style={styles.input}
                 placeholder="Description (optional)"
@@ -136,6 +175,16 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.voteDown,
     fontSize: 13,
+  },
+  suggestLabel: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink600,
+  },
+  suggestRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
   },
   submit: {
     backgroundColor: colors.brandTerracotta,

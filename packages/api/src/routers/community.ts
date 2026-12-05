@@ -120,4 +120,133 @@ export const communityRouter = router({
       });
       return mod !== null;
     }),
+
+  // Folds "from" into "to": every Listing moves over (merging with any
+  // existing Listing for the same Location so Votes/Comments don't end up
+  // split across duplicates), then "from" itself is deleted. Authorization
+  // only requires moderating one side, since a moderator of either
+  // community has a legitimate interest in cleaning up a duplicate.
+  merge: protectedProcedure
+    .input(z.object({ fromCommunityId: z.string(), toCommunityId: z.string() }))
+    .output(communitySchema)
+    .mutation(async ({ input, ctx }) => {
+      if (input.fromCommunityId === input.toCommunityId) {
+        throw new Error("Cannot merge a community into itself");
+      }
+
+      const [modOfFrom, modOfTo] = await Promise.all([
+        prisma.moderator.findUnique({
+          where: { userId_communityId: { userId: ctx.user.id, communityId: input.fromCommunityId } },
+        }),
+        prisma.moderator.findUnique({
+          where: { userId_communityId: { userId: ctx.user.id, communityId: input.toCommunityId } },
+        }),
+      ]);
+      if (!modOfFrom && !modOfTo) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Not a moderator of either community" });
+      }
+
+      const community = await prisma.$transaction(async (tx) => {
+        const fromListings = await tx.listing.findMany({ where: { communityId: input.fromCommunityId } });
+
+        for (const fromListing of fromListings) {
+          const toListing = await tx.listing.findUnique({
+            where: { locationId_communityId: { locationId: fromListing.locationId, communityId: input.toCommunityId } },
+          });
+
+          if (!toListing) {
+            // No clash - just move the Listing over, id/score/votes/comments untouched.
+            await tx.listing.update({ where: { id: fromListing.id }, data: { communityId: input.toCommunityId } });
+            continue;
+          }
+
+          // Same Location listed in both communities - merge onto `toListing`.
+          await tx.comment.updateMany({ where: { listingId: fromListing.id }, data: { listingId: toListing.id } });
+
+          const toVoters = new Set(
+            (await tx.vote.findMany({ where: { listingId: toListing.id }, select: { userId: true } })).map(
+              (v) => v.userId,
+            ),
+          );
+          await tx.vote.updateMany({
+            where: { listingId: fromListing.id, userId: { notIn: [...toVoters] } },
+            data: { listingId: toListing.id },
+          });
+          await tx.vote.deleteMany({ where: { listingId: fromListing.id, userId: { in: [...toVoters] } } });
+
+          const mergedVotes = await tx.vote.findMany({ where: { listingId: toListing.id } });
+          const score = mergedVotes.reduce((sum, v) => sum + v.value, 0);
+          await tx.listing.update({ where: { id: toListing.id }, data: { score } });
+
+          await tx.listing.delete({ where: { id: fromListing.id } });
+        }
+
+        // Only safe once every "from" Listing has been migrated or merged
+        // away - deleting any earlier would cascade-delete whatever
+        // Listings hadn't been moved yet (silent data loss).
+        await tx.community.delete({ where: { id: input.fromCommunityId } });
+
+        // v1 simplification: the "from" community's old slug just 404s
+        // after this - no redirect mechanism, no schema field to track it.
+        return tx.community.findUniqueOrThrow({ where: { id: input.toCommunityId } });
+      });
+
+      return serializeCommunity(community);
+    }),
+
+  // Catches likely duplicate communities by NAME before any Listings exist
+  // to compare them by (unlike `related` above, which is Jaccard
+  // similarity over shared Listings and useless for a brand-new,
+  // listing-less community). Dice's coefficient over character bigrams.
+  suggestSimilar: publicProcedure
+    .input(z.object({ name: z.string() }))
+    .output(z.array(communitySchema))
+    .query(async ({ input }) => {
+      const name = input.name.trim();
+      if (!name) return [];
+
+      const communities = await prisma.community.findMany();
+      // Hand-tuned starting point, not a precise boundary: plain
+      // character-bigram Dice can't cleanly separate "genuinely similar
+      // name" from "coincidentally shares a common word" (e.g. two
+      // "...Bars" communities can out-score a real near-duplicate). This
+      // is a non-blocking suggestion, not a hard gate, so false
+      // negatives/positives at the margin are an acceptable tradeoff.
+      const threshold = 0.35;
+
+      return communities
+        .filter((c) => c.name.toLowerCase() !== name.toLowerCase())
+        .map((c) => ({ community: c, score: diceCoefficient(name, c.name) }))
+        .filter((r) => r.score > threshold)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+        .map((r) => serializeCommunity(r.community));
+    }),
 });
+
+function bigrams(s: string): string[] {
+  const lower = s.toLowerCase();
+  const grams: string[] = [];
+  for (let i = 0; i < lower.length - 1; i++) {
+    grams.push(lower.slice(i, i + 2));
+  }
+  return grams;
+}
+
+// Dice's coefficient: 2 * |shared bigrams| / (|bigrams(a)| + |bigrams(b)|).
+function diceCoefficient(a: string, b: string): number {
+  const bigramsA = bigrams(a);
+  const bigramsB = bigrams(b);
+  if (bigramsA.length === 0 || bigramsB.length === 0) return 0;
+
+  const poolB = [...bigramsB];
+  let matches = 0;
+  for (const gram of bigramsA) {
+    const index = poolB.indexOf(gram);
+    if (index !== -1) {
+      matches++;
+      poolB.splice(index, 1);
+    }
+  }
+  return (2 * matches) / (bigramsA.length + bigramsB.length);
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { ShieldCheck } from "phosphor-react-native";
+import { ArrowsMerge, ShieldCheck } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
@@ -10,6 +10,7 @@ import ListingDetail from "../ListingDetail";
 import GooglePlaceDetail from "../GooglePlaceDetail";
 import CreateMenu from "../CreateMenu";
 import ModeratePanel from "../ModeratePanel";
+import MergeCommunityModal from "../MergeCommunityModal";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
 import QueryHeader from "../QueryHeader";
 import { fuzzyMatchCommunity } from "../queryHighlight";
@@ -51,6 +52,7 @@ export default function CommunityScreen() {
   const [query, setQuery] = useState("");
   const [isModerator, setIsModerator] = useState(false);
   const [moderateOpen, setModerateOpen] = useState(false);
+  const [mergeVisible, setMergeVisible] = useState(false);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -79,9 +81,10 @@ export default function CommunityScreen() {
     refresh();
   }, [refresh]);
 
-  // Gates the moderator-only "Moderate" FAB - fetched once a logged-in
-  // user and the community are both known, rather than speculatively
-  // fetching moderator-only data just to see if it 403s.
+  // Gates both moderator-only controls (the "Moderate" FAB and the merge
+  // FAB) - fetched once a logged-in user and the community are both
+  // known, rather than speculatively fetching moderator-only data just to
+  // see if it 403s.
   useEffect(() => {
     if (!user || !community) {
       setIsModerator(false);
@@ -265,6 +268,11 @@ export default function CommunityScreen() {
             <ShieldCheck size={20} weight="bold" color={colors.brandTerracottaDeep} />
           </Pressable>
         )}
+        {community && isModerator && (
+          <Pressable style={styles.mergeFab} onPress={() => setMergeVisible(true)}>
+            <ArrowsMerge size={20} weight="bold" color={colors.ink900} />
+          </Pressable>
+        )}
         {community && (
           <CreateMenu
             communities={allCommunities}
@@ -290,6 +298,17 @@ export default function CommunityScreen() {
           user={user}
           onClose={() => setSelectedGooglePlace(null)}
           onAdded={refresh}
+        />
+      )}
+
+      {community && (
+        <MergeCommunityModal
+          communityId={community.id}
+          communityName={community.name}
+          visible={mergeVisible}
+          onClose={() => setMergeVisible(false)}
+          onMerged={(survivingSlug) => router.replace(`/${survivingSlug}`)}
+          user={user}
         />
       )}
     </View>
@@ -327,6 +346,21 @@ const styles = StyleSheet.create({
   // moderator-only controls read as a peer of view settings, not a
   // heavier/filled action like CreateMenu's "+".
   moderateFab: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  mergeFab: {
     width: 44,
     height: 44,
     borderRadius: 999,
