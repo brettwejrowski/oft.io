@@ -6,8 +6,10 @@ import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
+import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import { fuzzyMatchCommunity } from "../queryHighlight";
+import { recordRecent } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
@@ -37,6 +39,7 @@ export default function Search() {
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -71,10 +74,18 @@ export default function Search() {
   // community page. Fires whether the original query only ever matched
   // one Community, or editing the text left just one.
   useEffect(() => {
-    if (result && result.communities.length === 1) {
+    if (!result) return;
+    if (result.communities.length === 1) {
       router.replace(`/${result.communities[0].slug}`);
+      return;
     }
-  }, [result]);
+    // Only a genuine multi-community search is worth remembering here -
+    // the single-match case above redirects to the community page, which
+    // records its own recent entry.
+    if (result.communities.length > 1) {
+      recordRecent(result.communities.map((c) => c.name).join(" + "), `/search?q=${encodeURIComponent(query)}`);
+    }
+  }, [result, query]);
 
   const mapListings: MapListing[] = useMemo(
     () =>
@@ -144,9 +155,10 @@ export default function Search() {
         />
       </View>
 
-      {/* Before QueryHeader in paint order, not after - the sidebar runs
-          full-height and the header needs to paint over its top edge, not
-          the other way around. */}
+      {/* Before QueryHeader in paint order, not after - the docked panels
+          run full-height and the header needs to paint over their top
+          edge, not the other way around. */}
+      <NavSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user} onAuthChange={setUser} />
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
 
       <QueryHeader
@@ -155,7 +167,7 @@ export default function Search() {
         onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
-        onAuthChange={setUser}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
         loading={loading}
         error={error}
         emptyText={result && result.communities.length === 0 ? "No matches." : undefined}

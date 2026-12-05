@@ -7,6 +7,13 @@ import { colors, fonts, radius, spacing } from "./theme";
 export interface AuthButtonProps {
   user: PublicUser | null;
   onAuthChange: (user: PublicUser | null) => void;
+  // "icon" (default) is the small header avatar + floating dropdown this
+  // was originally built for. "inline" drops the dropdown entirely and
+  // renders the name/log-out directly in place - for NavSidebar, where
+  // the dropdown's own fixed top-right positioning (built assuming it's
+  // always anchored to a header's corner) would float in the wrong place
+  // entirely now that this button can sit inside a full-height panel.
+  variant?: "icon" | "inline";
 }
 
 // Same fallback pattern as trpc.ts, duplicated locally rather than
@@ -123,14 +130,34 @@ function GoogleSignInButton({
   );
 }
 
-export default function AuthButton({ user, onAuthChange }: AuthButtonProps) {
+export default function AuthButton({ user, onAuthChange, variant = "icon" }: AuthButtonProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const logOut = (onDone: () => void) => {
+    fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" })
+      .then(() => {
+        onDone();
+        onAuthChange(null);
+      })
+      .catch((err) => setError(String(err)));
+  };
+
   if (user) {
+    if (variant === "inline") {
+      return (
+        <View style={styles.inlineAccount}>
+          <Text style={styles.inlineName}>{user.displayName}</Text>
+          <Pressable onPress={() => logOut(() => {})}>
+            <Text style={styles.menuLogout}>Log out</Text>
+          </Pressable>
+          {error && <Text style={styles.error}>{error}</Text>}
+        </View>
+      );
+    }
     return (
       <>
         <Pressable style={styles.avatarButton} onPress={() => setMenuOpen(true)}>
@@ -140,16 +167,7 @@ export default function AuthButton({ user, onAuthChange }: AuthButtonProps) {
           <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
             <View style={styles.menu}>
               <Text style={styles.menuName}>{user.displayName}</Text>
-              <Pressable
-                onPress={() => {
-                  fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" })
-                    .then(() => {
-                      setMenuOpen(false);
-                      onAuthChange(null);
-                    })
-                    .catch((err) => setError(String(err)));
-                }}
-              >
+              <Pressable onPress={() => logOut(() => setMenuOpen(false))}>
                 <Text style={styles.menuLogout}>Log out</Text>
               </Pressable>
             </View>
@@ -228,6 +246,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     fontSize: 13,
     color: colors.brandTerracottaDeep,
+  },
+  inlineAccount: {
+    gap: spacing.xs,
+  },
+  inlineName: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.ink900,
   },
   devForm: {
     flexDirection: "row",

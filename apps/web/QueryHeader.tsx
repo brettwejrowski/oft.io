@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { Plus } from "phosphor-react-native";
+import { List, Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
-import AuthButton from "./AuthButton";
 import CreateCommunityModal from "./CreateCommunityModal";
 import CreateMenu from "./CreateMenu";
 import Wordmark from "./Wordmark";
@@ -36,7 +35,10 @@ export interface QueryHeaderProps {
   onSubmit: (text: string) => void;
   communities: QueryHeaderCommunity[];
   user: PublicUser | null;
-  onAuthChange: (user: PublicUser | null) => void;
+  // Opens NavSidebar - owned by the page, not this component, since the
+  // sidebar's other content (moderator tools, recents) depends on
+  // page-specific state this header doesn't have.
+  onToggleSidebar: () => void;
   loading?: boolean;
   error?: string | null;
   // Shown only when nothing else (not even the create-prompt below)
@@ -65,7 +67,7 @@ export default function QueryHeader({
   onSubmit,
   communities,
   user,
-  onAuthChange,
+  onToggleSidebar,
   loading,
   error,
   emptyText,
@@ -127,6 +129,9 @@ export default function QueryHeader({
             pull the icon buttons in the outer row down to their own
             bottom edge, since a plain View has no text baseline of its
             own to align by. */}
+        <Pressable onPress={onToggleSidebar} hitSlop={8} style={styles.hamburger}>
+          <List size={20} weight="bold" color={colors.ink900} />
+        </Pressable>
         <View style={styles.textGroup}>
           <Pressable onPress={() => router.push("/")} hitSlop={8}>
             <Wordmark size={26} />
@@ -218,7 +223,6 @@ export default function QueryHeader({
           size="small"
           menuPlacement="below"
         />
-        <AuthButton user={user} onAuthChange={onAuthChange} />
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
       {showCreatePrompt ? (
@@ -257,6 +261,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
+  },
+  // Plain icon press, not a filled button - a peer of the wordmark it
+  // sits beside, not an action like CreateMenu's "+".
+  hamburger: {
+    padding: 2,
   },
   // Fraunces (the wordmark's display font) and Figtree (everything else
   // here) don't share a baseline at any shared line-height - their

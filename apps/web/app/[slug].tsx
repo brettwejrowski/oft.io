@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { ArrowsMerge, ShieldCheck } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
-import GooglePlaceDetail from "../GooglePlaceDetail";
 import CreateMenu from "../CreateMenu";
 import ModeratePanel from "../ModeratePanel";
 import MergeCommunityModal from "../MergeCommunityModal";
-import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
+import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import { fuzzyMatchCommunity } from "../queryHighlight";
-import { searchPlacesByText, type GooglePlaceResult } from "../places";
+import { recordRecent } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
@@ -25,17 +23,12 @@ type AllCommunities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 // Matches app/index.tsx's seed-data fallback.
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 
-// A "google:"-prefixed id distinguishes a live Places result from a real
-// Listing id in map-rendering state (see googleResults below) without
-// colliding with it.
-const GOOGLE_ID_PREFIX = "google:";
-
-// The per-community page. Header is just "oft.io > {Community}" + account
-// (per the sketch - no inline save-flow or description anymore). Bottom
-// chrome: a single "+" that opens the add-a-place flow (search Google
-// Places, or pick a spot on the map), and a gear for view settings
-// (currently just the "show Google results" toggle, with room reserved for
-// future filters).
+// The per-community page. Header is just "oft.io > {Community}" plus a
+// hamburger opening NavSidebar (account, moderator tools, recents) - no
+// inline save-flow or description, and no per-page view-settings UI for
+// now (NavSidebar's doc comment has the fuller history). Bottom chrome is
+// just a single "+" that opens the add-a-place flow (search Google
+// Places, or pick a spot on the map).
 export default function CommunityScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [community, setCommunity] = useState<Community>(null);
@@ -43,9 +36,6 @@ export default function CommunityScreen() {
   const [notFound, setNotFound] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
-  const [viewSettings, setViewSettings] = useState<ViewSettings>(DEFAULT_VIEW_SETTINGS);
-  const [googlePlaceResults, setGooglePlaceResults] = useState<GooglePlaceResult[]>([]);
-  const [selectedGooglePlace, setSelectedGooglePlace] = useState<GooglePlaceResult | null>(null);
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
@@ -53,6 +43,7 @@ export default function CommunityScreen() {
   const [isModerator, setIsModerator] = useState(false);
   const [moderateOpen, setModerateOpen] = useState(false);
   const [mergeVisible, setMergeVisible] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -71,6 +62,7 @@ export default function CommunityScreen() {
         }
         setCommunity(found);
         setQuery(found.name);
+        recordRecent(found.name, `/${found.slug}`);
         return trpc.listing.listByCommunity.query({ communityId: found.id });
       })
       .then((l) => setListings(l ?? []))
@@ -108,46 +100,26 @@ export default function CommunityScreen() {
     return { lat, lng };
   }, [mapListings]);
 
-  const googleResults: MapListing[] = useMemo(
-    () => googlePlaceResults.map((r) => ({ id: `${GOOGLE_ID_PREFIX}${r.id}`, name: r.name, lat: r.lat, lng: r.lng })),
-    [googlePlaceResults],
-  );
-
-  // Live Google Places results for the community's name - off by default
-  // (ViewSettingsButton), fetched once per toggle-on against the current
-  // map center rather than continuously re-searching while panning. Keeps
-  // the full record (address, real placeId) so handleMarkerPress can show
-  // it in GooglePlaceDetail, not just the stripped-down MapListing shape
-  // the map itself needs.
-  useEffect(() => {
-    if (!viewSettings.showGoogleResults || !community) {
-      setGooglePlaceResults([]);
-      return;
-    }
-    searchPlacesByText(community.name, mapCenter)
-      .then(setGooglePlaceResults)
-      .catch(() => setGooglePlaceResults([]));
-  }, [viewSettings.showGoogleResults, community, mapCenter]);
-
   const handleMarkerPress = useCallback(
-    (marker: MapListing, kind: "submitted" | "google") => {
-      if (kind === "google") {
-        const placeId = marker.id.slice(GOOGLE_ID_PREFIX.length);
-        setSelectedGooglePlace(googlePlaceResults.find((r) => r.id === placeId) ?? null);
-        return;
-      }
+    (marker: MapListing) => {
       // Only one docked sidebar at a time (see ModeratePanel's own doc
       // comment) - a normal marker click always means "show that
       // listing", not "keep reviewing".
       setModerateOpen(false);
       setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
     },
-    [listings, googlePlaceResults],
+    [listings],
   );
 
   const openModerate = useCallback(() => {
     setSelectedListing(null);
+    setSidebarOpen(false);
     setModerateOpen(true);
+  }, []);
+
+  const openMerge = useCallback(() => {
+    setSidebarOpen(false);
+    setMergeVisible(true);
   }, []);
 
   const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
@@ -209,7 +181,6 @@ export default function CommunityScreen() {
       <View style={StyleSheet.absoluteFill}>
         <MapView
           listings={mapListings}
-          googleResults={viewSettings.showGoogleResults ? googleResults : undefined}
           initialRegion={mapCenter}
           selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
@@ -218,9 +189,16 @@ export default function CommunityScreen() {
         />
       </View>
 
-      {/* Before QueryHeader in paint order, not after - the sidebar runs
-          full-height and the header needs to paint over its top edge, not
-          the other way around. */}
+      {/* Before QueryHeader in paint order, not after - the docked panels
+          run full-height and the header needs to paint over their top
+          edge, not the other way around. */}
+      <NavSidebar
+        visible={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        user={user}
+        onAuthChange={setUser}
+        moderator={community && isModerator ? { communityName: community.name, onOpenModerate: openModerate, onOpenMerge: openMerge } : undefined}
+      />
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
       {community && (
         <ModeratePanel
@@ -247,7 +225,7 @@ export default function CommunityScreen() {
         onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
-        onAuthChange={setUser}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
         center={mapCenter}
         onLocationAdded={refresh}
       />
@@ -262,17 +240,6 @@ export default function CommunityScreen() {
       )}
 
       <View style={styles.fabColumn}>
-        <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
-        {isModerator && (
-          <Pressable style={styles.moderateFab} onPress={openModerate}>
-            <ShieldCheck size={20} weight="bold" color={colors.brandTerracottaDeep} />
-          </Pressable>
-        )}
-        {community && isModerator && (
-          <Pressable style={styles.mergeFab} onPress={() => setMergeVisible(true)}>
-            <ArrowsMerge size={20} weight="bold" color={colors.ink900} />
-          </Pressable>
-        )}
         {community && (
           <CreateMenu
             communities={allCommunities}
@@ -289,17 +256,6 @@ export default function CommunityScreen() {
           />
         )}
       </View>
-
-      {community && (
-        <GooglePlaceDetail
-          place={selectedGooglePlace}
-          communityId={community.id}
-          communityName={community.name}
-          user={user}
-          onClose={() => setSelectedGooglePlace(null)}
-          onAdded={refresh}
-        />
-      )}
 
       {community && (
         <MergeCommunityModal
@@ -341,39 +297,6 @@ const styles = StyleSheet.create({
     bottom: spacing.xl,
     gap: spacing.sm + 2,
     alignItems: "center",
-  },
-  // Same outline-circle treatment as ViewSettingsButton's own fab -
-  // moderator-only controls read as a peer of view settings, not a
-  // heavier/filled action like CreateMenu's "+".
-  moderateFab: {
-    width: 44,
-    height: 44,
-    borderRadius: 999,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  mergeFab: {
-    width: 44,
-    height: 44,
-    borderRadius: 999,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
   },
   pickBanner: {
     position: "absolute",
