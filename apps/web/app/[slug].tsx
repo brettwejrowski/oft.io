@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ShieldCheck } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
@@ -8,6 +9,7 @@ import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import GooglePlaceDetail from "../GooglePlaceDetail";
 import CreateMenu from "../CreateMenu";
+import ModeratePanel from "../ModeratePanel";
 import ViewSettingsButton, { DEFAULT_VIEW_SETTINGS, type ViewSettings } from "../ViewSettingsButton";
 import QueryHeader from "../QueryHeader";
 import { fuzzyMatchCommunity } from "../queryHighlight";
@@ -47,6 +49,8 @@ export default function CommunityScreen() {
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
   const [query, setQuery] = useState("");
+  const [isModerator, setIsModerator] = useState(false);
+  const [moderateOpen, setModerateOpen] = useState(false);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -74,6 +78,20 @@ export default function CommunityScreen() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Gates the moderator-only "Moderate" FAB - fetched once a logged-in
+  // user and the community are both known, rather than speculatively
+  // fetching moderator-only data just to see if it 403s.
+  useEffect(() => {
+    if (!user || !community) {
+      setIsModerator(false);
+      return;
+    }
+    trpc.community.isModerator
+      .query({ communityId: community.id })
+      .then(setIsModerator)
+      .catch(() => setIsModerator(false));
+  }, [user, community]);
 
   const mapListings: MapListing[] = useMemo(
     () => listings.map((l) => ({ id: l.id, name: l.location.name, lat: l.location.lat, lng: l.location.lng })),
@@ -115,10 +133,19 @@ export default function CommunityScreen() {
         setSelectedGooglePlace(googlePlaceResults.find((r) => r.id === placeId) ?? null);
         return;
       }
+      // Only one docked sidebar at a time (see ModeratePanel's own doc
+      // comment) - a normal marker click always means "show that
+      // listing", not "keep reviewing".
+      setModerateOpen(false);
       setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
     },
     [listings, googlePlaceResults],
   );
+
+  const openModerate = useCallback(() => {
+    setSelectedListing(null);
+    setModerateOpen(true);
+  }, []);
 
   const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
     setPickingOnMap(false);
@@ -192,6 +219,24 @@ export default function CommunityScreen() {
           full-height and the header needs to paint over its top edge, not
           the other way around. */}
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+      {community && (
+        <ModeratePanel
+          communityId={community.id}
+          communityName={community.name}
+          visible={moderateOpen}
+          onClose={() => setModerateOpen(false)}
+          onRenamed={(newName) => {
+            setCommunity((c) => (c ? { ...c, name: newName } : c));
+            setQuery(newName);
+            // Otherwise the header's own highlighting (driven by
+            // allCommunities, fetched once on mount) still matches the old
+            // name until the next full reload.
+            trpc.community.search.query({ query: "" }).then(setAllCommunities).catch(() => {});
+          }}
+          onContentChanged={refresh}
+          user={user}
+        />
+      )}
 
       <QueryHeader
         query={query}
@@ -215,6 +260,11 @@ export default function CommunityScreen() {
 
       <View style={styles.fabColumn}>
         <ViewSettingsButton settings={viewSettings} onChange={setViewSettings} communityName={community?.name ?? ""} />
+        {isModerator && (
+          <Pressable style={styles.moderateFab} onPress={openModerate}>
+            <ShieldCheck size={20} weight="bold" color={colors.brandTerracottaDeep} />
+          </Pressable>
+        )}
         {community && (
           <CreateMenu
             communities={allCommunities}
@@ -272,6 +322,24 @@ const styles = StyleSheet.create({
     bottom: spacing.xl,
     gap: spacing.sm + 2,
     alignItems: "center",
+  },
+  // Same outline-circle treatment as ViewSettingsButton's own fab -
+  // moderator-only controls read as a peer of view settings, not a
+  // heavier/filled action like CreateMenu's "+".
+  moderateFab: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   pickBanner: {
     position: "absolute",
