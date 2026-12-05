@@ -9,7 +9,7 @@ import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Same clearance as ListingDetail.tsx's docked sidebar - clears the
 // floating QueryHeader plus a bit of breathing room.
-const HEADER_CLEARANCE = 72;
+const HEADER_CLEARANCE = 84;
 const SIDEBAR_WIDTH = 420;
 
 export interface ModeratePanelProps {

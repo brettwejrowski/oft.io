@@ -6,10 +6,11 @@ import { trpc } from "./trpc";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Clears the floating QueryHeader, plus a bit of breathing room - the
-// header's own box (padding + row + hairline) is only ~51px tall, but
-// butting the title right up against that edge read as cramped (same
-// 72px clearance used elsewhere for "sits below the header").
-const HEADER_CLEARANCE = 72;
+// header itself grew a bit taller since this was first picked (its own
+// padding is no longer asymmetric), and the title still read as cramped
+// against it even accounting for that (same clearance used elsewhere for
+// "sits below the header").
+const HEADER_CLEARANCE = 84;
 const SIDEBAR_WIDTH = 380;
 
 export interface ListingDetailProps {
