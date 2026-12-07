@@ -53,4 +53,13 @@ export interface MapViewProps {
   interactive?: boolean;
   // true dims the whole map - also for the home page backdrop.
   faded?: boolean;
+  // Imperatively re-centers an already-mounted interactive map without
+  // changing its zoom (its own `initialRegion`/`defaultCenter` is a
+  // one-time initial value only, by design, so panning isn't fought - see
+  // the comment on that prop in Map.web.tsx) - set when a search-result
+  // pin is clicked, so its info box opens with the pin actually in view
+  // even if the search landed somewhere currently off-screen. A fresh
+  // object each time, even to the same place, so clicking the same pin
+  // twice still re-pans.
+  panTo?: { lat: number; lng: number } | null;
 }

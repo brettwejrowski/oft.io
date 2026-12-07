@@ -4,7 +4,7 @@ import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing, MarkerKind } from "../Map.types";
+import type { MapListing, MapViewProps, MarkerKind } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import SearchResultDetail from "../SearchResultDetail";
 import CreateMenu from "../CreateMenu";
@@ -51,6 +51,7 @@ export default function CommunityScreen() {
   // A search-result pin that isn't a saved Listing here yet - opens
   // SearchResultDetail instead of ListingDetail (see handleMarkerPress).
   const [searchResultPreview, setSearchResultPreview] = useState<GooglePlaceResult | null>(null);
+  const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
   const searchBarRef = useRef<SearchMapBarHandle>(null);
 
   useEffect(() => {
@@ -132,11 +133,13 @@ export default function CommunityScreen() {
       // "keep reviewing" or "keep that other info box open".
       setModerateOpen(false);
       setSearchResultPreview(null);
-      // A search-result pin opens an info box rather than panning the map
-      // there - already-saved (isSavedMatch) means it's a real Listing, so
-      // reuse the exact same ListingDetail a normal marker click opens;
+      // A search-result pin opens an info box rather than zooming to it -
+      // already-saved (isSavedMatch) means it's a real Listing, so reuse
+      // the exact same ListingDetail a normal marker click opens;
       // otherwise there's nothing to show yet but the Google result
-      // itself, via SearchResultDetail's "add this" flow.
+      // itself, via SearchResultDetail's "add this" flow. It still pans
+      // (not zooms) there first, since a result from off-screen would
+      // otherwise open an info box for a pin the user can't even see.
       if (kind === "search") {
         const found = searchResults.find((r) => r.id === marker.id);
         if (!found) return;
@@ -147,6 +150,7 @@ export default function CommunityScreen() {
           setSelectedListing(null);
           setSearchResultPreview(found);
         }
+        setPanTo({ lat: found.lat, lng: found.lng });
         searchBarRef.current?.collapse();
         return;
       }
@@ -245,6 +249,7 @@ export default function CommunityScreen() {
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
+          panTo={panTo}
         />
       </View>
 

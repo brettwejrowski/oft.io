@@ -348,6 +348,24 @@ function ClusteredMarkers({
   return null;
 }
 
+// panTo is imperative on purpose (see its doc comment on MapViewProps) -
+// a plain prop can't re-pan an already-mounted map on its own, so this
+// reaches for the live google.maps.Map instance via useMap() instead, the
+// same way ClusteredMarkers reaches it to manage marker lifecycles.
+// Deliberately never touches zoom - a search click should bring a pin
+// into view, not also jump the user to a different scale than they'd set
+// themselves.
+function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || !panTo) return;
+    map.panTo({ lat: panTo.lat, lng: panTo.lng });
+  }, [map, panTo]);
+
+  return null;
+}
+
 export default function MapView({
   listings,
   googleResults,
@@ -359,6 +377,7 @@ export default function MapView({
   onPlaceClick,
   interactive = true,
   faded = false,
+  panTo,
 }: MapViewProps) {
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
@@ -414,6 +433,7 @@ export default function MapView({
               : undefined
           }
         >
+          <MapPanController panTo={panTo} />
           <ClusteredMarkers
             listings={listings}
             kind="submitted"
