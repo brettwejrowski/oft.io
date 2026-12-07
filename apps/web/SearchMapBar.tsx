@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ElementRef } from "react";
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MagnifyingGlass, X } from "phosphor-react-native";
 import { searchPlacesByText, type GooglePlaceResult } from "./places";
 import { colors, fonts, radius, spacing } from "./theme";
@@ -12,7 +12,9 @@ export interface SearchMapBarProps {
 }
 
 const DEBOUNCE_MS = 300;
+const COLLAPSED_SIZE = 44;
 const EXPANDED_WIDTH = 360;
+const ANIM_MS = 220;
 
 // A map-navigation search, not an add-a-location one: "Powell's Books" or
 // "Seattle" just pan/zoom the map there (Map.web.tsx's panTo) - nothing
@@ -20,24 +22,47 @@ const EXPANDED_WIDTH = 360;
 // categories, not places) and from AddLocationModal's search (which finds
 // a place to save, not to merely look at).
 //
-// The collapsed state is a normal fab (same treatment as CreateMenu's
-// neighbors) and renders in-flow in the fabColumn it sits in; expanding it
-// switches to an absolutely-positioned overlay instead (so it can grow
-// past the column's own 44px width without widening the column itself),
-// anchored to the exact same bottom-left corner the collapsed button sat
-// at - visually, the button becomes the bar rather than a separate thing
-// opening elsewhere. The expanded bar borrows the home page's hero search
-// box styling (pill shape, same padding) but drops its shadow - it's
-// meant to read as floating directly on the map, not as a raised card.
+// The rendered control is always the *same* element (one Animated.View,
+// one fixed 44px height, same icon/padding) whose width animates between
+// the collapsed circle and the expanded pill - not a swap between two
+// different things. overflow: "hidden" on it is what makes the text
+// input/suggestions "reveal" as it grows, instead of needing a separate
+// cross-fade. A reserved, always-present 44x44 placeholder sits in
+// fabColumn's normal flow underneath (see `anchor`/`placeholder` below) so
+// the "+" button beside it never shifts position - the first version of
+// this let the expanded state remove its own flow contribution entirely,
+// which shrank the column and dropped "+" right where the search button
+// used to be.
 export default function SearchMapBar({ center, onFound }: SearchMapBarProps) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<GooglePlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const width = useRef(new Animated.Value(COLLAPSED_SIZE)).current;
+  const inputRef = useRef<ElementRef<typeof TextInput>>(null);
+
+  const setExpandedAnimated = (next: boolean) => {
+    setExpanded(next);
+    Animated.timing(width, {
+      toValue: next ? EXPANDED_WIDTH : COLLAPSED_SIZE,
+      duration: ANIM_MS,
+      easing: Easing.out(Easing.cubic),
+      // Width isn't supported by the native driver (it affects layout,
+      // not just paint) - irrelevant on web anyway, where this all
+      // compiles to a plain CSS transition regardless.
+      useNativeDriver: false,
+    }).start();
+    if (next) {
+      // Focus once the grow animation is mostly done rather than
+      // instantly, so the cursor doesn't show up in a box that's still
+      // visibly resizing.
+      setTimeout(() => inputRef.current?.focus(), ANIM_MS * 0.6);
+    }
+  };
 
   const collapse = () => {
-    setExpanded(false);
+    setExpandedAnimated(false);
     setQuery("");
     setSuggestions([]);
     setError(null);
@@ -63,91 +88,91 @@ export default function SearchMapBar({ center, onFound }: SearchMapBarProps) {
     collapse();
   };
 
-  if (!expanded) {
-    return (
-      <Pressable style={styles.collapsed} onPress={() => setExpanded(true)}>
-        <MagnifyingGlass size={20} weight="bold" color={colors.ink900} />
-      </Pressable>
-    );
-  }
-
   return (
-    <View style={styles.expandedWrap}>
-      {suggestions.length > 0 && (
-        <View style={styles.suggestions}>
-          {suggestions.map((s) => (
-            <Pressable key={s.id} style={styles.suggestionRow} onPress={() => pick(s)}>
-              <Text style={styles.suggestionName}>{s.name}</Text>
-              {s.address && (
-                <Text style={styles.suggestionAddress} numberOfLines={1}>
-                  {s.address}
-                </Text>
-              )}
+    <View style={styles.anchor}>
+      <View style={styles.placeholder} pointerEvents="none" />
+      <View style={styles.overlay}>
+        {expanded && suggestions.length > 0 && (
+          <View style={styles.suggestions}>
+            {suggestions.map((s) => (
+              <Pressable key={s.id} style={styles.suggestionRow} onPress={() => pick(s)}>
+                <Text style={styles.suggestionName}>{s.name}</Text>
+                {s.address && (
+                  <Text style={styles.suggestionAddress} numberOfLines={1}>
+                    {s.address}
+                  </Text>
+                )}
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Animated.View style={[styles.bar, { width }]}>
+          <Pressable onPress={() => !expanded && setExpandedAnimated(true)} hitSlop={8} style={styles.iconButton}>
+            <MagnifyingGlass size={20} weight="bold" color={expanded ? colors.ink300 : colors.ink900} />
+          </Pressable>
+          <TextInput
+            ref={inputRef}
+            style={styles.input}
+            placeholder="Search map"
+            placeholderTextColor={colors.ink300}
+            value={query}
+            onChangeText={setQuery}
+            editable={expanded}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          {searching && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
+          {expanded && (
+            <Pressable onPress={collapse} hitSlop={8} style={styles.closeButton}>
+              <X size={16} weight="bold" color={colors.ink300} />
             </Pressable>
-          ))}
-        </View>
-      )}
-      <View style={styles.bar}>
-        <MagnifyingGlass size={18} weight="bold" color={colors.ink300} />
-        <TextInput
-          autoFocus
-          style={styles.input}
-          placeholder="Search map"
-          placeholderTextColor={colors.ink300}
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        {searching && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
-        <Pressable onPress={collapse} hitSlop={8}>
-          <X size={16} weight="bold" color={colors.ink300} />
-        </Pressable>
+          )}
+        </Animated.View>
+        {expanded && error && <Text style={styles.error}>{error}</Text>}
       </View>
-      {error && <Text style={styles.error}>{error}</Text>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  collapsed: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+  // position: "relative" matters here, not just for its own screen
+  // placement - it's what lets `overlay` below anchor to this exact
+  // box's bottom-left corner.
+  anchor: {
+    position: "relative",
   },
-  // Anchored to the fabColumn parent's own bottom-left corner (fabColumn
-  // itself is position:"absolute", which makes it the positioning context
-  // for this) - the same corner the collapsed button above occupied.
-  expandedWrap: {
+  // Reserves the 44x44 slot in fabColumn's normal flow at all times -
+  // invisible, never interactive, exists purely so the sibling "+"
+  // button's position is unaffected by anything below.
+  placeholder: {
+    width: COLLAPSED_SIZE,
+    height: COLLAPSED_SIZE,
+  },
+  overlay: {
     position: "absolute",
     left: 0,
     bottom: 0,
-    width: EXPANDED_WIDTH,
   },
-  // Same shape/padding as the home page's hero search box (searchBar in
-  // app/index.tsx) - no shadow, so it reads as floating flush on the map
-  // rather than a raised card.
+  // Same shape as the home page's hero search box (pill, same family of
+  // padding) but with no shadow, and a fixed height instead of one
+  // implied by padding - that's what keeps it exactly as tall as the
+  // collapsed circle throughout the grow/shrink animation, not just at
+  // its two endpoints.
   bar: {
+    height: COLLAPSED_SIZE,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    width: "100%",
     backgroundColor: colors.surfaceCard,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md + 4,
+    overflow: "hidden",
+  },
+  iconButton: {
+    width: COLLAPSED_SIZE,
+    height: COLLAPSED_SIZE,
+    alignItems: "center",
+    justifyContent: "center",
   },
   input: {
     flex: 1,
@@ -156,7 +181,11 @@ const styles = StyleSheet.create({
     color: colors.ink900,
     outlineWidth: 0,
   },
+  closeButton: {
+    paddingHorizontal: spacing.lg,
+  },
   suggestions: {
+    width: EXPANDED_WIDTH,
     backgroundColor: colors.surfaceCard,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
