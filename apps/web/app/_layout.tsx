@@ -33,6 +33,39 @@ export default function RootLayout() {
     onLayout();
   }, [onLayout]);
 
+  // app.json's web.favicon only gets applied to a production `expo export`
+  // - `expo start`'s dev server sets its own generic placeholder favicon
+  // regardless of that config. A +html.tsx root template has the same
+  // dev-mode gap, so this has to happen client-side. Confirmed by testing:
+  // something in Expo's own web dev-client resets the icon <link>'s href
+  // back to its placeholder shortly *after* this effect's first run (the
+  // set takes, then silently reverts a moment later) - a MutationObserver
+  // that re-applies on any further change is what actually wins, since a
+  // fixed delay would just be racing an unknown timing. The file itself
+  // lives in apps/web/public/ (served as-is at the site root).
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const FAVICON_URL = "/favicon.png";
+
+    const applyFavicon = () => {
+      let favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (!favicon) {
+        favicon = document.createElement("link");
+        favicon.rel = "icon";
+        document.head.appendChild(favicon);
+      }
+      if (favicon.getAttribute("href") !== FAVICON_URL) {
+        favicon.setAttribute("href", FAVICON_URL);
+        favicon.setAttribute("type", "image/png");
+      }
+    };
+
+    applyFavicon();
+    const observer = new MutationObserver(applyFavicon);
+    observer.observe(document.head, { subtree: true, childList: true, attributes: true, attributeFilter: ["href", "rel"] });
+    return () => observer.disconnect();
+  }, []);
+
   if (!fontsLoaded) return null;
 
   return <Stack screenOptions={{ headerShown: false }} />;
