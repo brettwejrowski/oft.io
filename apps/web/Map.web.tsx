@@ -82,10 +82,26 @@ function circleMarkerContent(options: {
   return el;
 }
 
-function submittedMarkerContent(selected: boolean): HTMLElement {
+// How much bigger/smaller a pin reads next to its neighbors, by vote
+// score: a 0 or 1 score (the common case - unvoted or a lone self-upvote
+// from submitting, see location.ts) is the baseline size; the
+// highest-scored Listing in the current `listings` set (the most popular
+// one "in that area," since `listings` is already scoped to whichever
+// community/communities are on screen) reads at 2x; anything negative
+// reads at half size, flagging it as unpopular at a glance. Scores
+// between 1 and the max interpolate linearly rather than jumping straight
+// to 2x, so a modest lead doesn't look identical to a landslide one.
+function markerSizeScale(score: number, maxScore: number): number {
+  if (score < 0) return 0.5;
+  if (score <= 1 || maxScore <= 1) return 1;
+  return 1 + Math.min(1, (score - 1) / (maxScore - 1));
+}
+
+function submittedMarkerContent(selected: boolean, listing: MapListing, maxScore: number): HTMLElement {
+  const scale = markerSizeScale(listing.score ?? 0, maxScore);
   return selected
     ? circleMarkerContent({
-        size: SUBMITTED_SELECTED_SIZE,
+        size: SUBMITTED_SELECTED_SIZE * scale,
         fill: colors.mapMarker,
         // Halo ring + a deeper shadow: reads as "this is the one you have
         // open" at a glance without changing the marker's hue, so it's
@@ -95,7 +111,7 @@ function submittedMarkerContent(selected: boolean): HTMLElement {
         borderWidth: 3,
       })
     : circleMarkerContent({
-        size: SUBMITTED_SIZE,
+        size: SUBMITTED_SIZE * scale,
         fill: colors.mapMarker,
         // Darker and tighter than the selected marker's shadow (which is
         // fine as-is) - this one needed to read as more "grounded" against
@@ -182,7 +198,7 @@ function ClusteredMarkers({
   listings: MapListing[];
   kind: MarkerKind;
   renderer: Renderer;
-  buildContent: (selected: boolean) => HTMLElement;
+  buildContent: (selected: boolean, listing: MapListing, maxScore: number) => HTMLElement;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
   selectedListingId?: string;
 }) {
@@ -193,12 +209,18 @@ function ClusteredMarkers({
   useEffect(() => {
     if (!map || !markerLibrary) return;
 
+    // "The most popular one in that area" (see markerSizeScale) - scoped
+    // to this specific layer's own listings, so a community/search view
+    // always has its own clear #1 marker rather than comparing against
+    // listings elsewhere on the map.
+    const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
+
     const markers = listings.map((listing: MapListing) => {
       const selected = listing.id === selectedListingId;
       const marker = new markerLibrary.AdvancedMarkerElement({
         position: { lat: listing.lat, lng: listing.lng },
         title: listing.name,
-        content: buildContent(selected),
+        content: buildContent(selected, listing, maxScore),
         gmpClickable: Boolean(onMarkerPress),
         ...(selected ? { zIndex: SELECTED_Z_INDEX } : {}),
       });

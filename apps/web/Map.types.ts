@@ -3,6 +3,10 @@ export interface MapListing {
   name: string;
   lat: number;
   lng: number;
+  // Optional because the Google-results layer (unclaimed places, not our
+  // own Listing rows) has no vote/score concept at all - only "submitted"
+  // markers use it, to size the pin by relative popularity (Map.web.tsx).
+  score?: number;
 }
 
 export type MarkerKind = "submitted" | "google";

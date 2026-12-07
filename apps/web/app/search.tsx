@@ -94,6 +94,7 @@ export default function Search() {
         name: l.location.name,
         lat: l.location.lat,
         lng: l.location.lng,
+        score: l.score,
       })),
     [result],
   );

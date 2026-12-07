@@ -91,7 +91,7 @@ export default function CommunityScreen() {
   }, [user, community]);
 
   const mapListings: MapListing[] = useMemo(
-    () => listings.map((l) => ({ id: l.id, name: l.location.name, lat: l.location.lat, lng: l.location.lng })),
+    () => listings.map((l) => ({ id: l.id, name: l.location.name, lat: l.location.lat, lng: l.location.lng, score: l.score })),
     [listings],
   );
 

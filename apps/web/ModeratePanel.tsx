@@ -123,6 +123,7 @@ export default function ModeratePanel({
     name: l.location.name,
     lat: l.location.lat,
     lng: l.location.lng,
+    score: l.score,
   }));
 
   const mapCenter =
