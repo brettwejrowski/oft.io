@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { MagnifyingGlass } from "phosphor-react-native";
+import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
@@ -12,7 +11,7 @@ import ModeratePanel from "../ModeratePanel";
 import MergeCommunityModal from "../MergeCommunityModal";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
-import SearchMapModal from "../SearchMapModal";
+import SearchMapBar from "../SearchMapBar";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
@@ -46,7 +45,6 @@ export default function CommunityScreen() {
   const [moderateOpen, setModerateOpen] = useState(false);
   const [mergeVisible, setMergeVisible] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [searchMapVisible, setSearchMapVisible] = useState(false);
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
 
   useEffect(() => {
@@ -245,9 +243,6 @@ export default function CommunityScreen() {
       )}
 
       <View style={styles.fabColumn}>
-        <Pressable style={styles.searchMapFab} onPress={() => setSearchMapVisible(true)}>
-          <MagnifyingGlass size={20} weight="bold" color={colors.ink900} />
-        </Pressable>
         {community && (
           <CreateMenu
             communities={allCommunities}
@@ -263,6 +258,10 @@ export default function CommunityScreen() {
             menuAlign="left"
           />
         )}
+        <SearchMapBar
+          center={mapCenter}
+          onFound={(result) => setPanTo({ lat: result.lat, lng: result.lng, bounds: result.viewport })}
+        />
       </View>
 
       {community && (
@@ -275,13 +274,6 @@ export default function CommunityScreen() {
           user={user}
         />
       )}
-
-      <SearchMapModal
-        visible={searchMapVisible}
-        onClose={() => setSearchMapVisible(false)}
-        center={mapCenter}
-        onFound={(result) => setPanTo({ lat: result.lat, lng: result.lng, bounds: result.viewport })}
-      />
     </View>
   );
 }
@@ -306,30 +298,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     color: colors.brandTerracotta,
   },
+  // position: "relative" matters here, not just "absolute" for its own
+  // screen placement - SearchMapBar's expanded state anchors itself to
+  // this exact box's bottom-left corner via position: "absolute" + left/
+  // bottom: 0, which only works because this is the nearest positioned
+  // ancestor.
   fabColumn: {
     position: "absolute",
     left: spacing.lg,
     bottom: spacing.xl,
     gap: spacing.sm + 2,
     alignItems: "center",
-  },
-  // Same outline-circle treatment the old gear/moderate/merge fabs used -
-  // a secondary utility action reads as a peer of those, not a heavier
-  // filled action like CreateMenu's "+".
-  searchMapFab: {
-    width: 44,
-    height: 44,
-    borderRadius: 999,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.ink900,
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
   },
   pickBanner: {
     position: "absolute",
