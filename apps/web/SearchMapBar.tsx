@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ElementRef } from "react";
+import { useEffect, useRef, useState, type ElementRef } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MagnifyingGlass, X } from "phosphor-react-native";
 import { searchPlacesByText, type GooglePlaceResult } from "./places";
@@ -15,14 +15,6 @@ export interface SearchMapBarProps {
   onResultsChange?: (results: GooglePlaceResult[]) => void;
 }
 
-// Exposes `collapse` so the page can close this back down once a click on
-// one of the map's own search-result pins has been handled (opening that
-// place's info box) - there's no dropdown row anymore to have collapsed
-// it directly.
-export interface SearchMapBarHandle {
-  collapse: () => void;
-}
-
 const DEBOUNCE_MS = 300;
 const COLLAPSED_SIZE = 44;
 const EXPANDED_WIDTH = 360;
@@ -31,10 +23,12 @@ const ANIM_MS = 220;
 // A map-navigation search, not an add-a-location one: results land as
 // pins on the map (Map.web.tsx's "search" marker kind) rather than being
 // saved - clicking one opens an info box to view or add it (the page's
-// own marker-click handling), it doesn't pan/zoom here. Separate from the
-// header's community search (which finds categories, not places) and
-// from AddLocationModal's search (which finds a place to save, not to
-// merely look at).
+// own marker-click handling), which leaves this bar and its pins exactly
+// as they were (no pan/zoom, no clearing the query/results) so browsing
+// several results in a row doesn't mean re-searching every time. Separate
+// from the header's community search (which finds categories, not
+// places) and from AddLocationModal's search (which finds a place to
+// save, not to merely look at).
 //
 // The rendered control is always the *same* element (one Animated.View,
 // one fixed 44px height, same icon/padding) whose width animates between
@@ -47,10 +41,7 @@ const ANIM_MS = 220;
 // this let the expanded state remove its own flow contribution entirely,
 // which shrank the column and dropped "+" right where the search button
 // used to be.
-const SearchMapBar = forwardRef<SearchMapBarHandle, SearchMapBarProps>(function SearchMapBar(
-  { center, onResultsChange },
-  ref,
-) {
+export default function SearchMapBar({ center, onResultsChange }: SearchMapBarProps) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<GooglePlaceResult[]>([]);
@@ -108,8 +99,6 @@ const SearchMapBar = forwardRef<SearchMapBarHandle, SearchMapBarProps>(function 
     onResultsChange?.(suggestions);
   }, [suggestions, onResultsChange]);
 
-  useImperativeHandle(ref, () => ({ collapse }));
-
   return (
     <View style={styles.anchor}>
       <View style={styles.placeholder} pointerEvents="none" />
@@ -140,9 +129,7 @@ const SearchMapBar = forwardRef<SearchMapBarHandle, SearchMapBarProps>(function 
       </View>
     </View>
   );
-});
-
-export default SearchMapBar;
+}
 
 const styles = StyleSheet.create({
   // position: "relative" matters here, not just for its own screen

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
@@ -12,7 +12,7 @@ import ModeratePanel from "../ModeratePanel";
 import MergeCommunityModal from "../MergeCommunityModal";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
-import SearchMapBar, { type SearchMapBarHandle } from "../SearchMapBar";
+import SearchMapBar from "../SearchMapBar";
 import type { GooglePlaceResult } from "../places";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent } from "../recentHistory";
@@ -52,7 +52,6 @@ export default function CommunityScreen() {
   // SearchResultDetail instead of ListingDetail (see handleMarkerPress).
   const [searchResultPreview, setSearchResultPreview] = useState<GooglePlaceResult | null>(null);
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
-  const searchBarRef = useRef<SearchMapBarHandle>(null);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -140,6 +139,9 @@ export default function CommunityScreen() {
       // itself, via SearchResultDetail's "add this" flow. It still pans
       // (not zooms) there first, since a result from off-screen would
       // otherwise open an info box for a pin the user can't even see.
+      // The search bar/its pins are left exactly as they are - clicking
+      // through a few results shouldn't mean re-typing the query each
+      // time.
       if (kind === "search") {
         const found = searchResults.find((r) => r.id === marker.id);
         if (!found) return;
@@ -151,7 +153,6 @@ export default function CommunityScreen() {
           setSearchResultPreview(found);
         }
         setPanTo({ lat: found.lat, lng: found.lng });
-        searchBarRef.current?.collapse();
         return;
       }
       setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
@@ -329,7 +330,7 @@ export default function CommunityScreen() {
             menuAlign="left"
           />
         )}
-        <SearchMapBar ref={searchBarRef} center={mapCenter} onResultsChange={setSearchResults} />
+        <SearchMapBar center={mapCenter} onResultsChange={setSearchResults} />
       </View>
 
       {community && (
