@@ -4,8 +4,9 @@ import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing, MapViewProps, MarkerKind } from "../Map.types";
+import type { MapListing, MarkerKind } from "../Map.types";
 import ListingDetail from "../ListingDetail";
+import SearchResultDetail from "../SearchResultDetail";
 import CreateMenu from "../CreateMenu";
 import ModeratePanel from "../ModeratePanel";
 import MergeCommunityModal from "../MergeCommunityModal";
@@ -46,8 +47,10 @@ export default function CommunityScreen() {
   const [moderateOpen, setModerateOpen] = useState(false);
   const [mergeVisible, setMergeVisible] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
   const [searchResults, setSearchResults] = useState<GooglePlaceResult[]>([]);
+  // A search-result pin that isn't a saved Listing here yet - opens
+  // SearchResultDetail instead of ListingDetail (see handleMarkerPress).
+  const [searchResultPreview, setSearchResultPreview] = useState<GooglePlaceResult | null>(null);
   const searchBarRef = useRef<SearchMapBarHandle>(null);
 
   useEffect(() => {
@@ -124,25 +127,50 @@ export default function CommunityScreen() {
 
   const handleMarkerPress = useCallback(
     (marker: MapListing, kind: MarkerKind) => {
-      // A search-result pin isn't a Listing - it's the same "select this
-      // result" action a dropdown row click used to be, before results
-      // moved onto the map (see SearchMapBar's onResultsChange).
+      // Only one docked sidebar at a time (see ModeratePanel's own doc
+      // comment) - any marker click always means "show this one", not
+      // "keep reviewing" or "keep that other info box open".
+      setModerateOpen(false);
+      setSearchResultPreview(null);
+      // A search-result pin opens an info box rather than panning the map
+      // there - already-saved (isSavedMatch) means it's a real Listing, so
+      // reuse the exact same ListingDetail a normal marker click opens;
+      // otherwise there's nothing to show yet but the Google result
+      // itself, via SearchResultDetail's "add this" flow.
       if (kind === "search") {
         const found = searchResults.find((r) => r.id === marker.id);
-        if (found) searchBarRef.current?.pick(found);
+        if (!found) return;
+        const matched = listings.find((l) => l.location.placeId === found.id);
+        if (matched) {
+          setSelectedListing(matched);
+        } else {
+          setSelectedListing(null);
+          setSearchResultPreview(found);
+        }
+        searchBarRef.current?.collapse();
         return;
       }
-      // Only one docked sidebar at a time (see ModeratePanel's own doc
-      // comment) - a normal marker click always means "show that
-      // listing", not "keep reviewing".
-      setModerateOpen(false);
       setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
     },
     [listings, searchResults],
   );
 
+  // SearchResultDetail just saved a brand-new Listing - swap straight into
+  // ListingDetail for it instead of just closing, so voting/commenting is
+  // immediately available rather than making the user re-find and re-click
+  // the same pin.
+  const handleSearchResultAdded = useCallback(
+    (listing: Listing) => {
+      setSearchResultPreview(null);
+      setSelectedListing(listing);
+      refresh();
+    },
+    [refresh],
+  );
+
   const openModerate = useCallback(() => {
     setSelectedListing(null);
+    setSearchResultPreview(null);
     setSidebarOpen(false);
     setModerateOpen(true);
   }, []);
@@ -217,7 +245,6 @@ export default function CommunityScreen() {
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
-          panTo={panTo}
         />
       </View>
 
@@ -232,6 +259,16 @@ export default function CommunityScreen() {
         moderator={community && isModerator ? { communityName: community.name, onOpenModerate: openModerate, onOpenMerge: openMerge } : undefined}
       />
       <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+      {community && (
+        <SearchResultDetail
+          result={searchResultPreview}
+          communityId={community.id}
+          communityName={community.name}
+          user={user}
+          onClose={() => setSearchResultPreview(null)}
+          onAdded={handleSearchResultAdded}
+        />
+      )}
       {community && (
         <ModeratePanel
           communityId={community.id}
@@ -287,12 +324,7 @@ export default function CommunityScreen() {
             menuAlign="left"
           />
         )}
-        <SearchMapBar
-          ref={searchBarRef}
-          center={mapCenter}
-          onFound={(result) => setPanTo({ lat: result.lat, lng: result.lng, bounds: result.viewport })}
-          onResultsChange={setSearchResults}
-        />
+        <SearchMapBar ref={searchBarRef} center={mapCenter} onResultsChange={setSearchResults} />
       </View>
 
       {community && (

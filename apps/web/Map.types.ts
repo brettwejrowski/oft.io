@@ -53,13 +53,4 @@ export interface MapViewProps {
   interactive?: boolean;
   // true dims the whole map - also for the home page backdrop.
   faded?: boolean;
-  // Imperatively re-centers an already-mounted interactive map (its own
-  // `initialRegion`/`defaultCenter` is a one-time initial value only, by
-  // design, so panning isn't fought - see the comment on that prop in
-  // Map.web.tsx) - set by "search the map" picking a result. A fresh
-  // object each time, even to the same place, so picking the same result
-  // twice still re-pans. `bounds` (present for places with a natural
-  // extent - cities, parks) fits the whole area in view instead of
-  // guessing one fixed zoom for every kind of result.
-  panTo?: { lat: number; lng: number; bounds?: { north: number; south: number; east: number; west: number } | null } | null;
 }

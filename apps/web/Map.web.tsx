@@ -348,32 +348,6 @@ function ClusteredMarkers({
   return null;
 }
 
-// A point-sized result has no natural zoom level, unlike a city/park with
-// a real viewport - 16 reads as "street level", close enough to actually
-// see the place without feeling like a hard jump-cut from wherever the
-// map was before.
-const SEARCH_PAN_ZOOM = 16;
-
-// panTo is imperative on purpose (see its doc comment on MapViewProps) -
-// a plain prop can't re-pan an already-mounted map on its own, so this
-// reaches for the live google.maps.Map instance via useMap() instead,
-// the same way ClusteredMarkers reaches it to manage marker lifecycles.
-function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map || !panTo) return;
-    if (panTo.bounds) {
-      map.fitBounds(panTo.bounds);
-      return;
-    }
-    map.panTo({ lat: panTo.lat, lng: panTo.lng });
-    map.setZoom(SEARCH_PAN_ZOOM);
-  }, [map, panTo]);
-
-  return null;
-}
-
 export default function MapView({
   listings,
   googleResults,
@@ -385,7 +359,6 @@ export default function MapView({
   onPlaceClick,
   interactive = true,
   faded = false,
-  panTo,
 }: MapViewProps) {
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
@@ -441,7 +414,6 @@ export default function MapView({
               : undefined
           }
         >
-          <MapPanController panTo={panTo} />
           <ClusteredMarkers
             listings={listings}
             kind="submitted"

@@ -8,7 +8,6 @@ export interface SearchMapBarProps {
   // Biases results toward wherever the map is already looking, same as
   // AddLocationModal's own place search.
   center: { lat: number; lng: number };
-  onFound: (result: GooglePlaceResult) => void;
   // Fires on every suggestions change (including back to empty on
   // collapse/clear) - lets the page mirror them into MapView's
   // `searchResults` pin layer, since results now show on the map itself
@@ -16,12 +15,12 @@ export interface SearchMapBarProps {
   onResultsChange?: (results: GooglePlaceResult[]) => void;
 }
 
-// Exposes `pick` so a click on one of the map's own search-result pins
-// (rendered by the page from `onResultsChange`'s mirrored list) can run
-// the exact same "select this result" path a dropdown row click used to -
-// there's no dropdown anymore for that click to have landed on directly.
+// Exposes `collapse` so the page can close this back down once a click on
+// one of the map's own search-result pins has been handled (opening that
+// place's info box) - there's no dropdown row anymore to have collapsed
+// it directly.
 export interface SearchMapBarHandle {
-  pick: (result: GooglePlaceResult) => void;
+  collapse: () => void;
 }
 
 const DEBOUNCE_MS = 300;
@@ -29,11 +28,13 @@ const COLLAPSED_SIZE = 44;
 const EXPANDED_WIDTH = 360;
 const ANIM_MS = 220;
 
-// A map-navigation search, not an add-a-location one: "Powell's Books" or
-// "Seattle" just pan/zoom the map there (Map.web.tsx's panTo) - nothing
-// gets saved. Separate from the header's community search (which finds
-// categories, not places) and from AddLocationModal's search (which finds
-// a place to save, not to merely look at).
+// A map-navigation search, not an add-a-location one: results land as
+// pins on the map (Map.web.tsx's "search" marker kind) rather than being
+// saved - clicking one opens an info box to view or add it (the page's
+// own marker-click handling), it doesn't pan/zoom here. Separate from the
+// header's community search (which finds categories, not places) and
+// from AddLocationModal's search (which finds a place to save, not to
+// merely look at).
 //
 // The rendered control is always the *same* element (one Animated.View,
 // one fixed 44px height, same icon/padding) whose width animates between
@@ -47,7 +48,7 @@ const ANIM_MS = 220;
 // which shrank the column and dropped "+" right where the search button
 // used to be.
 const SearchMapBar = forwardRef<SearchMapBarHandle, SearchMapBarProps>(function SearchMapBar(
-  { center, onFound, onResultsChange },
+  { center, onResultsChange },
   ref,
 ) {
   const [expanded, setExpanded] = useState(false);
@@ -107,12 +108,7 @@ const SearchMapBar = forwardRef<SearchMapBarHandle, SearchMapBarProps>(function 
     onResultsChange?.(suggestions);
   }, [suggestions, onResultsChange]);
 
-  const pick = (result: GooglePlaceResult) => {
-    onFound(result);
-    collapse();
-  };
-
-  useImperativeHandle(ref, () => ({ pick }));
+  useImperativeHandle(ref, () => ({ collapse }));
 
   return (
     <View style={styles.anchor}>
