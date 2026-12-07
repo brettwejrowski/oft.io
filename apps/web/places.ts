@@ -6,6 +6,11 @@ export interface GooglePlaceResult {
   address: string | null;
   lat: number;
   lng: number;
+  // Present for places with a natural extent (cities, neighborhoods,
+  // parks) - absent for a single point like a business address. Lets
+  // "search map" (Map.web.tsx's panTo) fit the whole place in view
+  // instead of guessing one fixed zoom level for every kind of result.
+  viewport: { north: number; south: number; east: number; west: number } | null;
 }
 
 // Places API (New) - the legacy PlacesService.textSearch can no longer be
@@ -23,7 +28,7 @@ export async function searchPlacesByText(
   const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
   const { places } = await Place.searchByText({
     textQuery: query,
-    fields: ["displayName", "location", "formattedAddress", "id"],
+    fields: ["displayName", "location", "formattedAddress", "id", "viewport"],
     locationBias: near,
     maxResultCount,
   });
@@ -37,6 +42,7 @@ export async function searchPlacesByText(
       address: place.formattedAddress ?? null,
       lat: place.location?.lat() ?? near.lat,
       lng: place.location?.lng() ?? near.lng,
+      viewport: place.viewport?.toJSON() ?? null,
     };
   });
 }
