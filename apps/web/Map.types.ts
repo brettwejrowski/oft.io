@@ -7,9 +7,14 @@ export interface MapListing {
   // own Listing rows) has no vote/score concept at all - only "submitted"
   // markers use it, to size the pin by relative popularity (Map.web.tsx).
   score?: number;
+  // Only set on the `searchResults` layer below - true when this result's
+  // placeId matches a Listing's Location already saved in the current
+  // community, so its pin can carry a small "also saved here" badge
+  // instead of looking like an ordinary unsaved search hit.
+  isSavedMatch?: boolean;
 }
 
-export type MarkerKind = "submitted" | "google";
+export type MarkerKind = "submitted" | "google" | "search";
 
 export interface MapViewProps {
   listings: MapListing[];
@@ -17,6 +22,11 @@ export interface MapViewProps {
   // toggle, off by default) - a separate, visually distinct marker layer,
   // not backed by our own Listing rows.
   googleResults?: MapListing[];
+  // Live "search the map" results (SearchMapBar), shown as their own pin
+  // layer rather than a text dropdown. Unrelated to `googleResults` above -
+  // that's a standing per-community toggle, this is whatever the search
+  // box currently has typed.
+  searchResults?: MapListing[];
   initialRegion: { lat: number; lng: number };
   // The listing whose detail sidebar is currently open, if any - that one
   // marker gets the "selected" treatment (bigger, haloed) so it's obvious

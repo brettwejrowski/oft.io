@@ -34,9 +34,17 @@ const MAP_ID = process.env.EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID";
 const SUBMITTED_SIZE = 26;
 const SUBMITTED_SELECTED_SIZE = 36;
 const GOOGLE_RESULT_SIZE = 18;
+const SEARCH_PIN_WIDTH = 26;
+const SEARCH_PIN_HEIGHT = 34;
 // Above every unselected marker and above the cluster bubbles, so the pin
 // the open sidebar belongs to is never buried.
 const SELECTED_Z_INDEX = 2000;
+// Above ordinary submitted/google markers and cluster bubbles (which run
+// 1000+count) but below SELECTED_Z_INDEX - a search pin is what the user
+// just asked to look at, so it shouldn't end up hidden under a same-spot
+// cluster bubble, but an already-open listing's selected marker still
+// wins if the two ever coincide.
+const SEARCH_RESULT_Z_INDEX = 1500;
 
 // A marker is a plain DOM circle rather than a vector google.maps.Symbol
 // precisely so it can have `box-shadow` - a soft drop shadow lifts the pin
@@ -59,7 +67,12 @@ function circleMarkerContent(options: {
   el.style.backgroundColor = options.fill;
   el.style.boxShadow = options.shadow;
   if (options.borderColor) {
-    el.style.border = `${options.borderWidth ?? 2}px solid ${options.borderColor}`;
+    // Longhand, not the `border` shorthand - restyleSubmittedMarker below
+    // needs to animate borderWidth alone on selection change without
+    // re-stating (or accidentally resetting) the color/style every time.
+    el.style.borderStyle = "solid";
+    el.style.borderColor = options.borderColor;
+    el.style.borderWidth = `${options.borderWidth ?? 2}px`;
   }
   el.style.display = "flex";
   el.style.alignItems = "center";
@@ -70,6 +83,11 @@ function circleMarkerContent(options: {
   // their own height to sit centered on the actual coordinate - the same
   // place the old Symbol circles sat.
   el.style.transform = "translateY(50%)";
+  // Lets restyleSubmittedMarker's in-place size/shadow swap (normal <->
+  // selected) animate smoothly instead of snapping - harmless on the
+  // other marker kinds, which never touch these properties again after
+  // creation.
+  el.style.transition = "width 160ms ease, height 160ms ease, box-shadow 160ms ease, border-width 160ms ease";
   if (options.label) {
     const text = document.createElement("span");
     text.textContent = options.label;
@@ -122,6 +140,22 @@ function submittedMarkerContent(selected: boolean, listing: MapListing, maxScore
       });
 }
 
+// Restyles an already-mounted submitted marker's DOM node in place for a
+// normal<->selected change, instead of ClusteredMarkers tearing the whole
+// marker down and building a fresh one - a swapped-in node has no "before"
+// state to transition from, so it would just snap to its new size instead
+// of growing/shrinking.
+function restyleSubmittedMarker(el: HTMLElement, selected: boolean, listing: MapListing, maxScore: number): void {
+  const scale = markerSizeScale(listing.score ?? 0, maxScore);
+  const size = (selected ? SUBMITTED_SELECTED_SIZE : SUBMITTED_SIZE) * scale;
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.boxShadow = selected
+    ? `0 0 0 6px ${colors.mapMarkerHalo}, 0 4px 10px ${colors.mapMarkerShadow}`
+    : `0 1px 3px ${colors.mapMarkerShadowDefault}`;
+  el.style.borderWidth = `${selected ? 3 : 1}px`;
+}
+
 // Google result: a hollow "unclaimed/preview" dot - deliberately quieter
 // than both terracotta (your data) and ink (a cluster of your data).
 function googleMarkerContent(): HTMLElement {
@@ -132,6 +166,33 @@ function googleMarkerContent(): HTMLElement {
     borderColor: colors.ink300,
     borderWidth: 2.5,
   });
+}
+
+// "Search the map" result: a teardrop pin, not a circle - submitted and
+// Google-layer markers are both dots, so a different silhouette reads as
+// "this is what you just searched for" rather than a third flavor of dot.
+// The small terracotta badge (only when the place is also a saved
+// Listing) answers "is this already on oft.io" without repainting the
+// whole pin terracotta, which would just look like an ordinary submitted
+// marker instead of a search hit. Its tip sits exactly at the SVG's
+// bottom edge, so (unlike circleMarkerContent) it needs no translateY
+// recenter - AdvancedMarkerElement's default bottom-center anchor is
+// already correct for a teardrop shape.
+function searchMarkerContent(_selected: boolean, listing: MapListing): HTMLElement {
+  const saved = Boolean(listing.isSavedMatch);
+  const el = document.createElement("div");
+  el.style.width = `${SEARCH_PIN_WIDTH}px`;
+  el.style.height = `${SEARCH_PIN_HEIGHT}px`;
+  el.style.cursor = "pointer";
+  el.style.filter = `drop-shadow(0 2px 3px ${colors.mapMarkerShadow})`;
+  el.innerHTML = `
+    <svg width="${SEARCH_PIN_WIDTH}" height="${SEARCH_PIN_HEIGHT}" viewBox="0 0 26 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 21 13 21s13-11.25 13-21C26 5.82 20.18 0 13 0z" fill="${colors.ink900}"/>
+      <circle cx="13" cy="13" r="5" fill="${colors.surfaceCard}"/>
+      ${saved ? `<circle cx="20" cy="6" r="5.5" fill="${colors.mapMarker}" stroke="${colors.surfaceCard}" stroke-width="1.5"/>` : ""}
+    </svg>
+  `;
+  return el;
 }
 
 function clusterRenderer(fillColor: string, textColor: string): Renderer {
@@ -161,6 +222,7 @@ function clusterRenderer(fillColor: string, textColor: string): Renderer {
 
 const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.mapCluster, colors.surfaceCard);
 const GOOGLE_CLUSTER_RENDERER = clusterRenderer(colors.surfaceCard, colors.ink600);
+const SEARCH_CLUSTER_RENDERER = clusterRenderer(colors.ink900, colors.surfaceCard);
 
 // MarkerClusterer's default cluster-click handler is a bare
 // `map.fitBounds(cluster.bounds)`, which frames the cluster's own bounding
@@ -192,6 +254,7 @@ function ClusteredMarkers({
   kind,
   renderer,
   buildContent,
+  restyleContent,
   onMarkerPress,
   selectedListingId,
 }: {
@@ -199,12 +262,30 @@ function ClusteredMarkers({
   kind: MarkerKind;
   renderer: Renderer;
   buildContent: (selected: boolean, listing: MapListing, maxScore: number) => HTMLElement;
+  // Optional: when given, a selection change restyles each already-mounted
+  // marker's DOM node in place (see restyleSubmittedMarker) instead of
+  // rebuilding the whole marker set, which is what actually lets the CSS
+  // transition on that node animate rather than snap. Layers with no
+  // "selected" concept (google, search) just omit this.
+  restyleContent?: (el: HTMLElement, selected: boolean, listing: MapListing, maxScore: number) => void;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
   selectedListingId?: string;
 }) {
   const map = useMap();
   const markerLibrary = useMapsLibrary("marker");
   const clustererRef = useRef<MarkerClusterer | null>(null);
+  // Lets the restyle effect below reach each marker's content element and
+  // its listing without depending on selectedListingId itself - that
+  // dependency belongs to the restyle effect, not this one (see its
+  // comment).
+  const markerEntriesRef = useRef<{ marker: google.maps.marker.AdvancedMarkerElement; listing: MapListing }[]>([]);
+  // Mirrors the latest prop into a ref so the rebuild effect can read
+  // "what's selected right now" at marker-creation time without taking a
+  // dependency on it - selection changes are handled entirely by the
+  // restyle effect instead, so a click never tears down and rebuilds
+  // every marker in this layer.
+  const selectedListingIdRef = useRef(selectedListingId);
+  selectedListingIdRef.current = selectedListingId;
 
   useEffect(() => {
     if (!map || !markerLibrary) return;
@@ -215,37 +296,54 @@ function ClusteredMarkers({
     // listings elsewhere on the map.
     const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
 
-    const markers = listings.map((listing: MapListing) => {
-      const selected = listing.id === selectedListingId;
+    const entries = listings.map((listing: MapListing) => {
+      const selected = listing.id === selectedListingIdRef.current;
       const marker = new markerLibrary.AdvancedMarkerElement({
         position: { lat: listing.lat, lng: listing.lng },
         title: listing.name,
         content: buildContent(selected, listing, maxScore),
         gmpClickable: Boolean(onMarkerPress),
-        ...(selected ? { zIndex: SELECTED_Z_INDEX } : {}),
+        ...(selected ? { zIndex: SELECTED_Z_INDEX } : kind === "search" ? { zIndex: SEARCH_RESULT_Z_INDEX } : {}),
       });
       if (onMarkerPress) {
         // Advanced markers are real custom elements - the DOM event API is
         // what they want (addListener logs a deprecation warning).
         marker.addEventListener("gmp-click", () => onMarkerPress(listing, kind));
       }
-      return marker;
+      return { marker, listing };
     });
+    markerEntriesRef.current = entries;
 
     clustererRef.current = new MarkerClusterer({
       map,
-      markers,
+      markers: entries.map((entry) => entry.marker),
       renderer,
       onClusterClick: handleClusterClick,
     });
 
     return () => {
       clustererRef.current?.clearMarkers();
-      markers.forEach((marker) => {
+      entries.forEach(({ marker }) => {
         marker.map = null;
       });
+      markerEntriesRef.current = [];
     };
-  }, [map, markerLibrary, listings, kind, renderer, buildContent, onMarkerPress, selectedListingId]);
+    // selectedListingId is deliberately excluded - see selectedListingIdRef's
+    // comment above and the restyle effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, markerLibrary, listings, kind, renderer, buildContent, onMarkerPress]);
+
+  useEffect(() => {
+    if (!restyleContent) return;
+    const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
+    markerEntriesRef.current.forEach(({ marker, listing }) => {
+      const selected = listing.id === selectedListingId;
+      marker.zIndex = selected ? SELECTED_Z_INDEX : undefined;
+      if (marker.content instanceof HTMLElement) {
+        restyleContent(marker.content, selected, listing, maxScore);
+      }
+    });
+  }, [selectedListingId, listings, restyleContent]);
 
   return null;
 }
@@ -279,6 +377,7 @@ function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
 export default function MapView({
   listings,
   googleResults,
+  searchResults,
   initialRegion,
   selectedListingId,
   onMarkerPress,
@@ -348,6 +447,7 @@ export default function MapView({
             kind="submitted"
             renderer={SUBMITTED_CLUSTER_RENDERER}
             buildContent={submittedMarkerContent}
+            restyleContent={restyleSubmittedMarker}
             onMarkerPress={onMarkerPress}
             selectedListingId={selectedListingId}
           />
@@ -357,6 +457,15 @@ export default function MapView({
               kind="google"
               renderer={GOOGLE_CLUSTER_RENDERER}
               buildContent={googleMarkerContent}
+              onMarkerPress={onMarkerPress}
+            />
+          )}
+          {searchResults && searchResults.length > 0 && (
+            <ClusteredMarkers
+              listings={searchResults}
+              kind="search"
+              renderer={SEARCH_CLUSTER_RENDERER}
+              buildContent={searchMarkerContent}
               onMarkerPress={onMarkerPress}
             />
           )}

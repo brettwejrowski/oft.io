@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ElementRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ElementRef } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MagnifyingGlass, X } from "phosphor-react-native";
 import { searchPlacesByText, type GooglePlaceResult } from "./places";
@@ -9,6 +9,19 @@ export interface SearchMapBarProps {
   // AddLocationModal's own place search.
   center: { lat: number; lng: number };
   onFound: (result: GooglePlaceResult) => void;
+  // Fires on every suggestions change (including back to empty on
+  // collapse/clear) - lets the page mirror them into MapView's
+  // `searchResults` pin layer, since results now show on the map itself
+  // rather than in a text dropdown here.
+  onResultsChange?: (results: GooglePlaceResult[]) => void;
+}
+
+// Exposes `pick` so a click on one of the map's own search-result pins
+// (rendered by the page from `onResultsChange`'s mirrored list) can run
+// the exact same "select this result" path a dropdown row click used to -
+// there's no dropdown anymore for that click to have landed on directly.
+export interface SearchMapBarHandle {
+  pick: (result: GooglePlaceResult) => void;
 }
 
 const DEBOUNCE_MS = 300;
@@ -33,7 +46,10 @@ const ANIM_MS = 220;
 // this let the expanded state remove its own flow contribution entirely,
 // which shrank the column and dropped "+" right where the search button
 // used to be.
-export default function SearchMapBar({ center, onFound }: SearchMapBarProps) {
+const SearchMapBar = forwardRef<SearchMapBarHandle, SearchMapBarProps>(function SearchMapBar(
+  { center, onFound, onResultsChange },
+  ref,
+) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<GooglePlaceResult[]>([]);
@@ -83,29 +99,25 @@ export default function SearchMapBar({ center, onFound }: SearchMapBarProps) {
     return () => clearTimeout(timeout);
   }, [expanded, query, center]);
 
+  // Mirrors every suggestions change up to the page, which renders them as
+  // pins on the map itself (see SearchMapBarProps.onResultsChange) - this
+  // also naturally clears the map's pins on collapse/clear, since
+  // `collapse` above already sets suggestions back to [].
+  useEffect(() => {
+    onResultsChange?.(suggestions);
+  }, [suggestions, onResultsChange]);
+
   const pick = (result: GooglePlaceResult) => {
     onFound(result);
     collapse();
   };
 
+  useImperativeHandle(ref, () => ({ pick }));
+
   return (
     <View style={styles.anchor}>
       <View style={styles.placeholder} pointerEvents="none" />
       <View style={styles.overlay}>
-        {expanded && suggestions.length > 0 && (
-          <View style={styles.suggestions}>
-            {suggestions.map((s) => (
-              <Pressable key={s.id} style={styles.suggestionRow} onPress={() => pick(s)}>
-                <Text style={styles.suggestionName}>{s.name}</Text>
-                {s.address && (
-                  <Text style={styles.suggestionAddress} numberOfLines={1}>
-                    {s.address}
-                  </Text>
-                )}
-              </Pressable>
-            ))}
-          </View>
-        )}
         <Animated.View style={[styles.bar, { width }]}>
           <Pressable onPress={() => !expanded && setExpandedAnimated(true)} hitSlop={8} style={styles.iconButton}>
             <MagnifyingGlass size={20} weight="bold" color={expanded ? colors.ink300 : colors.ink900} />
@@ -132,7 +144,9 @@ export default function SearchMapBar({ center, onFound }: SearchMapBarProps) {
       </View>
     </View>
   );
-}
+});
+
+export default SearchMapBar;
 
 const styles = StyleSheet.create({
   // position: "relative" matters here, not just for its own screen
@@ -183,31 +197,6 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     paddingHorizontal: spacing.lg,
-  },
-  suggestions: {
-    width: EXPANDED_WIDTH,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    borderRadius: radius.card,
-    overflow: "hidden",
-    marginBottom: spacing.sm,
-  },
-  suggestionRow: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceBorder,
-  },
-  suggestionName: {
-    fontFamily: fonts.bodySemibold,
-    fontSize: 14,
-    color: colors.ink900,
-  },
-  suggestionAddress: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.ink600,
   },
   error: {
     fontFamily: fonts.body,

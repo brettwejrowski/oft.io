@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing, MapViewProps } from "../Map.types";
+import type { MapListing, MapViewProps, MarkerKind } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import CreateMenu from "../CreateMenu";
 import ModeratePanel from "../ModeratePanel";
 import MergeCommunityModal from "../MergeCommunityModal";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
-import SearchMapBar from "../SearchMapBar";
+import SearchMapBar, { type SearchMapBarHandle } from "../SearchMapBar";
+import type { GooglePlaceResult } from "../places";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
@@ -46,6 +47,8 @@ export default function CommunityScreen() {
   const [mergeVisible, setMergeVisible] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
+  const [searchResults, setSearchResults] = useState<GooglePlaceResult[]>([]);
+  const searchBarRef = useRef<SearchMapBarHandle>(null);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -95,6 +98,23 @@ export default function CommunityScreen() {
     [listings],
   );
 
+  // "Search the map" results as their own pin layer (SearchMapBar renders
+  // no dropdown itself anymore - see its onResultsChange doc comment).
+  // isSavedMatch flags a result whose placeId is already a saved Listing's
+  // Location in this community, purely by comparing against the listings
+  // already loaded above - no extra round-trip needed.
+  const searchMapListings: MapListing[] = useMemo(
+    () =>
+      searchResults.map((r) => ({
+        id: r.id,
+        name: r.name,
+        lat: r.lat,
+        lng: r.lng,
+        isSavedMatch: listings.some((l) => l.location.placeId === r.id),
+      })),
+    [searchResults, listings],
+  );
+
   const mapCenter = useMemo(() => {
     if (mapListings.length === 0) return DEFAULT_CENTER;
     const lat = mapListings.reduce((sum, l) => sum + l.lat, 0) / mapListings.length;
@@ -103,14 +123,22 @@ export default function CommunityScreen() {
   }, [mapListings]);
 
   const handleMarkerPress = useCallback(
-    (marker: MapListing) => {
+    (marker: MapListing, kind: MarkerKind) => {
+      // A search-result pin isn't a Listing - it's the same "select this
+      // result" action a dropdown row click used to be, before results
+      // moved onto the map (see SearchMapBar's onResultsChange).
+      if (kind === "search") {
+        const found = searchResults.find((r) => r.id === marker.id);
+        if (found) searchBarRef.current?.pick(found);
+        return;
+      }
       // Only one docked sidebar at a time (see ModeratePanel's own doc
       // comment) - a normal marker click always means "show that
       // listing", not "keep reviewing".
       setModerateOpen(false);
       setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
     },
-    [listings],
+    [listings, searchResults],
   );
 
   const openModerate = useCallback(() => {
@@ -183,6 +211,7 @@ export default function CommunityScreen() {
       <View style={StyleSheet.absoluteFill}>
         <MapView
           listings={mapListings}
+          searchResults={searchMapListings}
           initialRegion={mapCenter}
           selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
@@ -259,8 +288,10 @@ export default function CommunityScreen() {
           />
         )}
         <SearchMapBar
+          ref={searchBarRef}
           center={mapCenter}
           onFound={(result) => setPanTo({ lat: result.lat, lng: result.lng, bounds: result.viewport })}
+          onResultsChange={setSearchResults}
         />
       </View>
 
