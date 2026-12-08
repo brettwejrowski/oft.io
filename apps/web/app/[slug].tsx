@@ -251,6 +251,11 @@ export default function CommunityScreen() {
           searchResults={searchMapListings}
           initialRegion={mapCenter}
           selectedListingId={selectedListing?.id}
+          // Whichever search-pin-shaped panel is actually open right now,
+          // however it got opened - a submitted-marker click that happens
+          // to match a visible search pin should still light that pin up,
+          // not just the search-pin-click path (see MapViewProps' comment).
+          selectedSearchResultId={selectedListing?.location.placeId ?? searchResultPreview?.id}
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}

@@ -44,6 +44,11 @@ export const lightColors = {
   // Same hex as ink900 - a cluster bubble just needs to read as clearly
   // not a single terracotta marker; no green needed to do that.
   mapCluster: "#332C26",
+  // Selected-search-pin halo: ink-toned (same rgb as mapMarkerShadow)
+  // rather than reusing terracotta's mapMarkerHalo - a terracotta glow
+  // around the dark teardrop pin would look like a mismatched borrow from
+  // the submitted-listing marker instead of this pin's own selected state.
+  mapSearchMarkerHalo: "rgba(51,44,38,0.55)",
 } as const;
 
 export const darkColors = {

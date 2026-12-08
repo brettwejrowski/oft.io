@@ -40,6 +40,13 @@ export interface MapViewProps {
   // which pin the sidebar belongs to. Ignored when the id isn't in
   // `listings` (e.g. its marker is currently inside a cluster).
   selectedListingId?: string;
+  // Same idea as selectedListingId, but for the `searchResults` layer - the
+  // Google placeId of whichever search pin's info box is currently open
+  // (ListingDetail for a saved match, SearchResultDetail otherwise),
+  // however it got opened. Separate from selectedListingId since the two
+  // panels are mutually exclusive but a submitted-marker click should
+  // still light up a matching visible search pin.
+  selectedSearchResultId?: string;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
   // Fires on a click/tap anywhere on the map background, including a
   // Google-owned POI icon (not one of our own markers - those go through

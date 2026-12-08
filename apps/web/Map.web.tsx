@@ -36,6 +36,8 @@ const SUBMITTED_SELECTED_SIZE = 36;
 const GOOGLE_RESULT_SIZE = 18;
 const SEARCH_PIN_WIDTH = 26;
 const SEARCH_PIN_HEIGHT = 34;
+const SEARCH_PIN_SELECTED_WIDTH = 34;
+const SEARCH_PIN_SELECTED_HEIGHT = 44;
 // Above every unselected marker and above the cluster bubbles, so the pin
 // the open sidebar belongs to is never buried.
 const SELECTED_Z_INDEX = 2000;
@@ -171,28 +173,62 @@ function googleMarkerContent(): HTMLElement {
 // "Search the map" result: a teardrop pin, not a circle - submitted and
 // Google-layer markers are both dots, so a different silhouette reads as
 // "this is what you just searched for" rather than a third flavor of dot.
-// The small terracotta badge (only when the place is also a saved
-// Listing) answers "is this already on oft.io" without repainting the
-// whole pin terracotta, which would just look like an ordinary submitted
-// marker instead of a search hit. Its tip sits exactly at the SVG's
-// bottom edge, so (unlike circleMarkerContent) it needs no translateY
-// recenter - AdvancedMarkerElement's default bottom-center anchor is
-// already correct for a teardrop shape.
-function searchMarkerContent(_selected: boolean, listing: MapListing): HTMLElement {
-  const saved = Boolean(listing.isSavedMatch);
-  const el = document.createElement("div");
-  el.style.width = `${SEARCH_PIN_WIDTH}px`;
-  el.style.height = `${SEARCH_PIN_HEIGHT}px`;
-  el.style.cursor = "pointer";
-  el.style.filter = `drop-shadow(0 2px 3px ${colors.mapMarkerShadow})`;
-  el.innerHTML = `
-    <svg width="${SEARCH_PIN_WIDTH}" height="${SEARCH_PIN_HEIGHT}" viewBox="0 0 26 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 21 13 21s13-11.25 13-21C26 5.82 20.18 0 13 0z" fill="${colors.ink900}"/>
-      <circle cx="13" cy="13" r="5" fill="${colors.surfaceCard}"/>
+// A magnifying-glass glyph (lens + handle) sits in the pin's head, reading
+// as "this is a search hit" rather than a blank dot. The small terracotta
+// badge (only when the place is also a saved Listing) answers "is this
+// already on oft.io" - it sits in the opposite corner from the glass so
+// the two never collide. Shared by both searchMarkerContent (initial
+// build) and restyleSearchMarker (in-place selection restyle) so the
+// markup only lives in one place.
+function searchPinMarkup(selected: boolean, saved: boolean): string {
+  const width = selected ? SEARCH_PIN_SELECTED_WIDTH : SEARCH_PIN_WIDTH;
+  const height = selected ? SEARCH_PIN_SELECTED_HEIGHT : SEARCH_PIN_HEIGHT;
+  return `
+    <svg width="${width}" height="${height}" viewBox="0 0 26 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 21 13 21s13-11.25 13-21C26 5.82 20.18 0 13 0z" fill="${colors.ink900}" ${
+        selected ? `stroke="${colors.surfaceCard}" stroke-width="1.5"` : ""
+      }/>
+      <circle cx="12" cy="12" r="4" stroke="${colors.surfaceCard}" stroke-width="1.8" fill="none"/>
+      <line x1="15.2" y1="15.2" x2="17.7" y2="17.7" stroke="${colors.surfaceCard}" stroke-width="1.8" stroke-linecap="round"/>
       ${saved ? `<circle cx="20" cy="6" r="5.5" fill="${colors.mapMarker}" stroke="${colors.surfaceCard}" stroke-width="1.5"/>` : ""}
     </svg>
   `;
+}
+
+// Sets the wrapping div's size and drop-shadow for a normal<->selected
+// change - shared by the initial build and the restyle below. `filter:
+// drop-shadow` (rather than box-shadow, which only follows a rectangular
+// box) blurs and recolors the SVG's own alpha shape, so a zero-offset
+// halo glow actually traces the teardrop's silhouette instead of boxing it.
+function styleSearchPin(el: HTMLElement, selected: boolean): void {
+  el.style.width = `${selected ? SEARCH_PIN_SELECTED_WIDTH : SEARCH_PIN_WIDTH}px`;
+  el.style.height = `${selected ? SEARCH_PIN_SELECTED_HEIGHT : SEARCH_PIN_HEIGHT}px`;
+  el.style.filter = selected
+    ? `drop-shadow(0 2px 4px ${colors.mapMarkerShadow}) drop-shadow(0 0 5px ${colors.mapSearchMarkerHalo}) drop-shadow(0 0 5px ${colors.mapSearchMarkerHalo})`
+    : `drop-shadow(0 2px 3px ${colors.mapMarkerShadow})`;
+}
+
+// Its tip sits exactly at the SVG's bottom edge, so (unlike
+// circleMarkerContent) it needs no translateY recenter -
+// AdvancedMarkerElement's default bottom-center anchor is already correct
+// for a teardrop shape, selected or not.
+function searchMarkerContent(selected: boolean, listing: MapListing): HTMLElement {
+  const el = document.createElement("div");
+  el.style.cursor = "pointer";
+  styleSearchPin(el, selected);
+  el.innerHTML = searchPinMarkup(selected, Boolean(listing.isSavedMatch));
   return el;
+}
+
+// Restyles an already-mounted search marker's DOM node in place for a
+// normal<->selected change - same idea as restyleSubmittedMarker, but
+// since this pin's whole look is one innerHTML SVG string rather than
+// individually-styled sub-elements, "restyle" means regenerating that
+// markup via the shared helper above instead of touching individual
+// style properties.
+function restyleSearchMarker(el: HTMLElement, selected: boolean, listing: MapListing): void {
+  styleSearchPin(el, selected);
+  el.innerHTML = searchPinMarkup(selected, Boolean(listing.isSavedMatch));
 }
 
 function clusterRenderer(fillColor: string, textColor: string): Renderer {
@@ -338,7 +374,11 @@ function ClusteredMarkers({
     const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
     markerEntriesRef.current.forEach(({ marker, listing }) => {
       const selected = listing.id === selectedListingId;
-      marker.zIndex = selected ? SELECTED_Z_INDEX : undefined;
+      // Same kind-aware baseline as the rebuild effect above - otherwise
+      // an unselected "search" marker would drop from SEARCH_RESULT_Z_INDEX
+      // back to the default stacking order the moment any selection
+      // change fires for this layer, not just when it's deselected itself.
+      marker.zIndex = selected ? SELECTED_Z_INDEX : kind === "search" ? SEARCH_RESULT_Z_INDEX : undefined;
       if (marker.content instanceof HTMLElement) {
         restyleContent(marker.content, selected, listing, maxScore);
       }
@@ -392,6 +432,7 @@ export default function MapView({
   searchResults,
   initialRegion,
   selectedListingId,
+  selectedSearchResultId,
   onMarkerPress,
   onMapPress,
   onPlaceClick,
@@ -480,7 +521,9 @@ export default function MapView({
               kind="search"
               renderer={SEARCH_CLUSTER_RENDERER}
               buildContent={searchMarkerContent}
+              restyleContent={restyleSearchMarker}
               onMarkerPress={onMarkerPress}
+              selectedListingId={selectedSearchResultId}
             />
           )}
         </GoogleMap>
