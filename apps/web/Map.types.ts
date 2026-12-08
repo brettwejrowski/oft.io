@@ -1,3 +1,10 @@
+export interface MapBounds {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+}
+
 export interface MapListing {
   id: string;
   name: string;
@@ -62,4 +69,10 @@ export interface MapViewProps {
   // object each time, even to the same place, so clicking the same pin
   // twice still re-pans.
   panTo?: { lat: number; lng: number } | null;
+  // Reports the live map's actual viewport once it settles after a pan/
+  // zoom/initial load (see MapBoundsReporter in Map.web.tsx) - lets callers
+  // (SearchMapBar, via [slug].tsx) constrain "search the map" to what's
+  // really on screen instead of a static community-center guess. Web only
+  // for now, same as MapBoundsReporter itself.
+  onBoundsChanged?: (bounds: MapBounds) => void;
 }

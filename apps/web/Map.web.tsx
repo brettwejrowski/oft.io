@@ -366,6 +366,26 @@ function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
   return null;
 }
 
+// Reports the live viewport up to the caller (see onBoundsChanged's doc
+// comment on MapViewProps) on "idle" rather than "bounds_changed" -
+// "bounds_changed" fires continuously mid-drag/zoom, which would spam the
+// caller with intermediate viewports instead of the one the user actually
+// settled on.
+function MapBoundsReporter({ onBoundsChanged }: { onBoundsChanged: MapViewProps["onBoundsChanged"] }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || !onBoundsChanged) return;
+    const listener = map.addListener("idle", () => {
+      const bounds = map.getBounds()?.toJSON();
+      if (bounds) onBoundsChanged(bounds);
+    });
+    return () => listener.remove();
+  }, [map, onBoundsChanged]);
+
+  return null;
+}
+
 export default function MapView({
   listings,
   googleResults,
@@ -378,6 +398,7 @@ export default function MapView({
   interactive = true,
   faded = false,
   panTo,
+  onBoundsChanged,
 }: MapViewProps) {
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
@@ -434,6 +455,7 @@ export default function MapView({
           }
         >
           <MapPanController panTo={panTo} />
+          <MapBoundsReporter onBoundsChanged={onBoundsChanged} />
           <ClusteredMarkers
             listings={listings}
             kind="submitted"

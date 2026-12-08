@@ -4,7 +4,7 @@ import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing, MapViewProps, MarkerKind } from "../Map.types";
+import type { MapBounds, MapListing, MapViewProps, MarkerKind } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import SearchResultDetail from "../SearchResultDetail";
 import CreateMenu from "../CreateMenu";
@@ -52,6 +52,10 @@ export default function CommunityScreen() {
   // SearchResultDetail instead of ListingDetail (see handleMarkerPress).
   const [searchResultPreview, setSearchResultPreview] = useState<GooglePlaceResult | null>(null);
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
+  // The live map's current viewport (Map.web.tsx's MapBoundsReporter) - fed
+  // into SearchMapBar so "search the map" can restrict to what's actually
+  // on screen instead of a static community-center guess.
+  const [mapBounds, setMapBounds] = useState<MapBounds | undefined>(undefined);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -251,6 +255,7 @@ export default function CommunityScreen() {
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
           panTo={panTo}
+          onBoundsChanged={setMapBounds}
         />
       </View>
 
@@ -330,7 +335,7 @@ export default function CommunityScreen() {
             menuAlign="left"
           />
         )}
-        <SearchMapBar center={mapCenter} onResultsChange={setSearchResults} />
+        <SearchMapBar center={mapCenter} bounds={mapBounds} onResultsChange={setSearchResults} />
       </View>
 
       {community && (

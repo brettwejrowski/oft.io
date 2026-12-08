@@ -1,4 +1,5 @@
 /// <reference types="google.maps" />
+import type { MapBounds } from "./Map.types";
 
 export interface GooglePlaceResult {
   id: string;
@@ -8,37 +9,66 @@ export interface GooglePlaceResult {
   lng: number;
 }
 
+// Target size for a "search the map" results list - small enough to stay
+// readable as pins, big enough that a hard viewport restriction (see
+// searchPlacesByText) still has something to top up to.
+export const SEARCH_RESULT_COUNT = 10;
+
+function mapPlaceResult(place: google.maps.places.Place, fallback: { lat: number; lng: number }): GooglePlaceResult {
+  const displayName = place.displayName;
+  const name = typeof displayName === "string" ? displayName : ((displayName as { text?: string } | null)?.text ?? "Unknown place");
+  return {
+    id: place.id ?? `${place.location?.lat() ?? fallback.lat},${place.location?.lng() ?? fallback.lng}`,
+    name,
+    address: place.formattedAddress ?? null,
+    lat: place.location?.lat() ?? fallback.lat,
+    lng: place.location?.lng() ?? fallback.lng,
+  };
+}
+
 // Places API (New) - the legacy PlacesService.textSearch can no longer be
 // enabled for new Google Cloud projects as of October 2026, so this is the
 // only viable path for new projects, not a stylistic choice. Web only for
 // now (uses the `google` global loaded by Map.web.tsx's APIProvider); no
 // native equivalent is wired up yet.
+//
+// `bounds`, when given (SearchMapBar's "search the map" flow), hard-restricts
+// the primary pass to the live viewport via locationRestriction - locationBias
+// alone (AddLocationModal's path, which never passes bounds) only nudges
+// results toward `near` and was returning hits scattered across the whole
+// metro area. A tight viewport can easily come up short of maxResultCount
+// real matches though, so a restricted pass under that count is topped up
+// with a second, unconstrained (locationBias) pass, viewport results first,
+// de-duplicated by place id.
 export async function searchPlacesByText(
   query: string,
   near: { lat: number; lng: number },
-  maxResultCount = 10,
+  bounds?: MapBounds,
+  maxResultCount = SEARCH_RESULT_COUNT,
 ): Promise<GooglePlaceResult[]> {
   if (typeof window === "undefined" || !window.google?.maps) return [];
 
   const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
-  const { places } = await Place.searchByText({
+  const fields: ("displayName" | "location" | "formattedAddress" | "id")[] = ["displayName", "location", "formattedAddress", "id"];
+
+  if (!bounds) {
+    const { places } = await Place.searchByText({ textQuery: query, fields, locationBias: near, maxResultCount });
+    return places.map((place) => mapPlaceResult(place, near));
+  }
+
+  const { places: restrictedPlaces } = await Place.searchByText({
     textQuery: query,
-    fields: ["displayName", "location", "formattedAddress", "id"],
-    locationBias: near,
+    fields,
+    locationRestriction: bounds,
     maxResultCount,
   });
+  const restricted = restrictedPlaces.map((place) => mapPlaceResult(place, near));
+  if (restricted.length >= maxResultCount) return restricted;
 
-  return places.map((place) => {
-    const displayName = place.displayName;
-    const name = typeof displayName === "string" ? displayName : ((displayName as { text?: string } | null)?.text ?? "Unknown place");
-    return {
-      id: place.id ?? `${place.location?.lat() ?? near.lat},${place.location?.lng() ?? near.lng}`,
-      name,
-      address: place.formattedAddress ?? null,
-      lat: place.location?.lat() ?? near.lat,
-      lng: place.location?.lng() ?? near.lng,
-    };
-  });
+  const { places: fallbackPlaces } = await Place.searchByText({ textQuery: query, fields, locationBias: near, maxResultCount });
+  const seenIds = new Set(restricted.map((r) => r.id));
+  const extra = fallbackPlaces.map((place) => mapPlaceResult(place, near)).filter((r) => !seenIds.has(r.id));
+  return [...restricted, ...extra].slice(0, maxResultCount);
 }
 
 export interface PlaceDetails {

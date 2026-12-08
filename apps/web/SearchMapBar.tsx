@@ -2,12 +2,17 @@ import { useEffect, useRef, useState, type ElementRef } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MagnifyingGlass, X } from "phosphor-react-native";
 import { searchPlacesByText, type GooglePlaceResult } from "./places";
+import type { MapBounds } from "./Map.types";
 import { colors, fonts, radius, spacing } from "./theme";
 
 export interface SearchMapBarProps {
   // Biases results toward wherever the map is already looking, same as
   // AddLocationModal's own place search.
   center: { lat: number; lng: number };
+  // The live map's current viewport (Map.web.tsx's MapBoundsReporter, via
+  // [slug].tsx) - passed straight through to searchPlacesByText, which does
+  // the actual viewport-restriction/floor-topup work.
+  bounds?: MapBounds;
   // Fires on every suggestions change (including back to empty on
   // collapse/clear) - lets the page mirror them into MapView's
   // `searchResults` pin layer, since results now show on the map itself
@@ -41,7 +46,7 @@ const ANIM_MS = 220;
 // this let the expanded state remove its own flow contribution entirely,
 // which shrank the column and dropped "+" right where the search button
 // used to be.
-export default function SearchMapBar({ center, onResultsChange }: SearchMapBarProps) {
+export default function SearchMapBar({ center, bounds, onResultsChange }: SearchMapBarProps) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<GooglePlaceResult[]>([]);
@@ -83,13 +88,13 @@ export default function SearchMapBar({ center, onResultsChange }: SearchMapBarPr
     }
     setSearching(true);
     const timeout = setTimeout(() => {
-      searchPlacesByText(query, center)
+      searchPlacesByText(query, center, bounds)
         .then(setSuggestions)
         .catch((err) => setError(String(err)))
         .finally(() => setSearching(false));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timeout);
-  }, [expanded, query, center]);
+  }, [expanded, query, center, bounds]);
 
   // Mirrors every suggestions change up to the page, which renders them as
   // pins on the map itself (see SearchMapBarProps.onResultsChange) - this
