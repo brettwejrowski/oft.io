@@ -47,6 +47,8 @@ export interface PlaceDetails {
   lat: number;
   lng: number;
   googleMapsUri: string | null;
+  // Not every place has one, so this is never assumed present.
+  photoUrl: string | null;
 }
 
 function nameFromDisplayName(displayName: string | { text?: string } | null | undefined): string {
@@ -57,12 +59,15 @@ function nameFromDisplayName(displayName: string | { text?: string } | null | un
 // Full detail fetch for a known placeId - used when the user taps directly
 // on a Google Maps POI icon while picking a spot for a new location, so the
 // add-location form can be prefilled with the real name/address/link
-// instead of just the raw coordinates under the pin.
+// instead of just the raw coordinates under the pin. Also the lazy-fetch
+// path for a clicked search-result pin's photo/Maps-link (SearchResultDetail) -
+// same "resolve one specific placeId once there's a specific one to look
+// at" shape, so it's folded into this rather than a near-duplicate function.
 export async function fetchPlaceDetails(placeId: string): Promise<PlaceDetails | null> {
   if (typeof window === "undefined" || !window.google?.maps) return null;
   const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
   const place = new Place({ id: placeId });
-  await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "googleMapsURI"] });
+  await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "googleMapsURI", "photos"] });
   if (!place.location) return null;
   return {
     name: nameFromDisplayName(place.displayName),
@@ -70,6 +75,7 @@ export async function fetchPlaceDetails(placeId: string): Promise<PlaceDetails |
     lat: place.location.lat(),
     lng: place.location.lng(),
     googleMapsUri: place.googleMapsURI ?? null,
+    photoUrl: place.photos?.[0]?.getURI({ maxWidth: 600 }) ?? null,
   };
 }
 

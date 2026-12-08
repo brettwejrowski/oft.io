@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { X } from "phosphor-react-native";
+import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { ArrowSquareOut, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
-import type { GooglePlaceResult } from "./places";
+import { fetchPlaceDetails, type GooglePlaceResult } from "./places";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Matches ListingDetail's own sidebar chrome (same clearance/width) so the
@@ -34,10 +34,31 @@ export interface SearchResultDetailProps {
 export default function SearchResultDetail({ result, communityId, communityName, user, onClose, onAdded }: SearchResultDetailProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [googleMapsUri, setGoogleMapsUri] = useState<string | null>(null);
 
+  // Lazy-fetched only for this one clicked result, not for every search
+  // suggestion - mirrors fetchPlaceDetails's existing use in AddLocationModal.
+  // Fails quietly: a broken photo/Maps-link fetch shouldn't block adding
+  // the place.
   useEffect(() => {
     setSubmitting(false);
     setError(null);
+    setPhotoUrl(null);
+    setGoogleMapsUri(null);
+
+    if (!result) return;
+    let stale = false;
+    fetchPlaceDetails(result.id)
+      .then((details) => {
+        if (stale || !details) return;
+        setPhotoUrl(details.photoUrl);
+        setGoogleMapsUri(details.googleMapsUri);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
   }, [result]);
 
   if (!result) return null;
@@ -68,7 +89,14 @@ export default function SearchResultDetail({ result, communityId, communityName,
           <X size={18} weight="bold" color={colors.ink600} />
         </Pressable>
       </View>
+      {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
       {result.address && <Text style={styles.address}>{result.address}</Text>}
+      {googleMapsUri && (
+        <Pressable style={styles.mapsLink} onPress={() => Linking.openURL(googleMapsUri)}>
+          <ArrowSquareOut size={13} weight="bold" color={colors.brandTerracottaDeep} />
+          <Text style={styles.mapsLinkText}>View on Google Maps</Text>
+        </Pressable>
+      )}
 
       <Text style={styles.meta}>Not yet on oft.io.</Text>
 
@@ -117,10 +145,27 @@ const styles = StyleSheet.create({
     color: colors.ink900,
     flexShrink: 1,
   },
+  photo: {
+    width: "100%",
+    height: 160,
+    borderRadius: radius.card,
+    marginTop: spacing.md,
+  },
   address: {
     fontFamily: fonts.body,
     color: colors.ink600,
     marginTop: spacing.xs,
+  },
+  mapsLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  mapsLinkText: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracottaDeep,
+    fontSize: 13,
   },
   meta: {
     fontFamily: fonts.body,
