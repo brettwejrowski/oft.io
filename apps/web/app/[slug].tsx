@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
@@ -110,17 +110,33 @@ export default function CommunityScreen() {
   // isSavedMatch flags a result whose placeId is already a saved Listing's
   // Location in this community, purely by comparing against the listings
   // already loaded above - no extra round-trip needed.
-  const searchMapListings: MapListing[] = useMemo(
-    () =>
-      searchResults.map((r) => ({
-        id: r.id,
-        name: r.name,
-        lat: r.lat,
-        lng: r.lng,
-        isSavedMatch: listings.some((l) => l.location.placeId === r.id),
-      })),
-    [searchResults, listings],
-  );
+  // Per-id cache of the MapListing objects produced below, so a recompute
+  // triggered by one new/changed search result doesn't hand Map.web.tsx's
+  // ClusteredMarkers sync effect brand-new object references for every
+  // *other*, unchanged result too (that effect diffs by reference, so a
+  // fresh reference means a needless marker-content rebuild).
+  const searchMapListingCache = useRef<Map<string, MapListing>>(new Map());
+
+  const searchMapListings: MapListing[] = useMemo(() => {
+    const cache = searchMapListingCache.current;
+    const nextCache = new Map<string, MapListing>();
+    const result = searchResults.map((r) => {
+      const isSavedMatch = listings.some((l) => l.location.placeId === r.id);
+      const cached = cache.get(r.id);
+      const entry =
+        cached &&
+        cached.name === r.name &&
+        cached.lat === r.lat &&
+        cached.lng === r.lng &&
+        cached.isSavedMatch === isSavedMatch
+          ? cached
+          : { id: r.id, name: r.name, lat: r.lat, lng: r.lng, isSavedMatch };
+      nextCache.set(r.id, entry);
+      return entry;
+    });
+    searchMapListingCache.current = nextCache;
+    return result;
+  }, [searchResults, listings]);
 
   const mapCenter = useMemo(() => {
     if (mapListings.length === 0) return DEFAULT_CENTER;
@@ -129,40 +145,49 @@ export default function CommunityScreen() {
     return { lat, lng };
   }, [mapListings]);
 
-  const handleMarkerPress = useCallback(
-    (marker: MapListing, kind: MarkerKind) => {
-      // Only one docked sidebar at a time (see ModeratePanel's own doc
-      // comment) - any marker click always means "show this one", not
-      // "keep reviewing" or "keep that other info box open".
-      setModerateOpen(false);
-      setSearchResultPreview(null);
-      // A search-result pin opens an info box rather than zooming to it -
-      // already-saved (isSavedMatch) means it's a real Listing, so reuse
-      // the exact same ListingDetail a normal marker click opens;
-      // otherwise there's nothing to show yet but the Google result
-      // itself, via SearchResultDetail's "add this" flow. It still pans
-      // (not zooms) there first, since a result from off-screen would
-      // otherwise open an info box for a pin the user can't even see.
-      // The search bar/its pins are left exactly as they are - clicking
-      // through a few results shouldn't mean re-typing the query each
-      // time.
-      if (kind === "search") {
-        const found = searchResults.find((r) => r.id === marker.id);
-        if (!found) return;
-        const matched = listings.find((l) => l.location.placeId === found.id);
-        if (matched) {
-          setSelectedListing(matched);
-        } else {
-          setSelectedListing(null);
-          setSearchResultPreview(found);
-        }
-        setPanTo({ lat: found.lat, lng: found.lng });
-        return;
+  // Mirrors the latest listings/searchResults into refs so handleMarkerPress
+  // below can read them without closing over the state directly - that
+  // keeps its own identity stable (it's handed down as MapView's
+  // onMarkerPress, which is itself a dependency of ClusteredMarkers'
+  // rebuild effect in Map.web.tsx), so a pan that surfaces a brand-new
+  // search result (changing searchResults' identity) no longer tears down
+  // and rebuilds the whole marker layer.
+  const listingsRef = useRef(listings);
+  listingsRef.current = listings;
+  const searchResultsRef = useRef(searchResults);
+  searchResultsRef.current = searchResults;
+
+  const handleMarkerPress = useCallback((marker: MapListing, kind: MarkerKind) => {
+    // Only one docked sidebar at a time (see ModeratePanel's own doc
+    // comment) - any marker click always means "show this one", not
+    // "keep reviewing" or "keep that other info box open".
+    setModerateOpen(false);
+    setSearchResultPreview(null);
+    // A search-result pin opens an info box rather than zooming to it -
+    // already-saved (isSavedMatch) means it's a real Listing, so reuse
+    // the exact same ListingDetail a normal marker click opens;
+    // otherwise there's nothing to show yet but the Google result
+    // itself, via SearchResultDetail's "add this" flow. It still pans
+    // (not zooms) there first, since a result from off-screen would
+    // otherwise open an info box for a pin the user can't even see.
+    // The search bar/its pins are left exactly as they are - clicking
+    // through a few results shouldn't mean re-typing the query each
+    // time.
+    if (kind === "search") {
+      const found = searchResultsRef.current.find((r) => r.id === marker.id);
+      if (!found) return;
+      const matched = listingsRef.current.find((l) => l.location.placeId === found.id);
+      if (matched) {
+        setSelectedListing(matched);
+      } else {
+        setSelectedListing(null);
+        setSearchResultPreview(found);
       }
-      setSelectedListing(listings.find((l) => l.id === marker.id) ?? null);
-    },
-    [listings, searchResults],
-  );
+      setPanTo({ lat: found.lat, lng: found.lng });
+      return;
+    }
+    setSelectedListing(listingsRef.current.find((l) => l.id === marker.id) ?? null);
+  }, []);
 
   // SearchResultDetail just saved a brand-new Listing - swap straight into
   // ListingDetail for it instead of just closing, so voting/commenting is

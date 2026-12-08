@@ -54,6 +54,10 @@ export default function SearchMapBar({ center, bounds, onResultsChange }: Search
   const [error, setError] = useState<string | null>(null);
   const width = useRef(new Animated.Value(COLLAPSED_SIZE)).current;
   const inputRef = useRef<ElementRef<typeof TextInput>>(null);
+  // Lets the search effect below tell a genuinely new query (reset the
+  // list) apart from a bounds-only re-trigger of the same query (merge
+  // into it instead) - see that effect's comment.
+  const prevQueryRef = useRef("");
 
   const setExpandedAnimated = (next: boolean) => {
     setExpanded(next);
@@ -86,10 +90,24 @@ export default function SearchMapBar({ center, bounds, onResultsChange }: Search
       setSuggestions([]);
       return;
     }
+    // This effect also re-runs on a bounds-only change (panning, while the
+    // same query is still active) - that case should merge newly-found
+    // results into what's already shown instead of replacing it, so
+    // already-rendered pins don't flicker away and back on every pan. Only
+    // an actual query-text change resets to a fresh list.
+    const isNewQuery = query !== prevQueryRef.current;
+    prevQueryRef.current = query;
     setSearching(true);
     const timeout = setTimeout(() => {
       searchPlacesByText(query, center, bounds)
-        .then(setSuggestions)
+        .then((results) => {
+          setSuggestions((prev) => {
+            if (isNewQuery) return results;
+            const seenIds = new Set(prev.map((r) => r.id));
+            const merged = results.filter((r) => !seenIds.has(r.id));
+            return merged.length > 0 ? [...prev, ...merged] : prev;
+          });
+        })
         .catch((err) => setError(String(err)))
         .finally(() => setSearching(false));
     }, DEBOUNCE_MS);

@@ -310,11 +310,17 @@ function ClusteredMarkers({
   const map = useMap();
   const markerLibrary = useMapsLibrary("marker");
   const clustererRef = useRef<MarkerClusterer | null>(null);
-  // Lets the restyle effect below reach each marker's content element and
-  // its listing without depending on selectedListingId itself - that
-  // dependency belongs to the restyle effect, not this one (see its
-  // comment).
-  const markerEntriesRef = useRef<{ marker: google.maps.marker.AdvancedMarkerElement; listing: MapListing }[]>([]);
+  // Keyed by listing id (rather than the old plain array) so the sync
+  // effect below can look up "is this id already mounted" in constant time
+  // instead of re-scanning the whole layer on every listings change.
+  const markerEntriesRef = useRef<Map<string, { marker: google.maps.marker.AdvancedMarkerElement; listing: MapListing }>>(new Map());
+  // What each marker's content was last restyled for - lets the restyle
+  // effect below skip a marker whose selected/listing/maxScore inputs
+  // haven't actually changed since its last restyle, instead of
+  // regenerating every marker's content on any `listings` reference change
+  // (e.g. a pan-triggered re-search that only actually altered one marker,
+  // via searchMapListings' per-id stable references - see [slug].tsx).
+  const lastRestyledRef = useRef<Map<string, { selected: boolean; listing: MapListing; maxScore: number }>>(new Map());
   // Mirrors the latest prop into a ref so the rebuild effect can read
   // "what's selected right now" at marker-creation time without taking a
   // dependency on it - selection changes are handled entirely by the
@@ -322,7 +328,27 @@ function ClusteredMarkers({
   // every marker in this layer.
   const selectedListingIdRef = useRef(selectedListingId);
   selectedListingIdRef.current = selectedListingId;
+  // listings itself is deliberately not a dependency of the rebuild effect
+  // below (that's the whole point of the sync effect that follows it), so
+  // it needs a ref to read "whatever listings currently are" on the rarer
+  // occasions the rebuild effect does fire.
+  const listingsRef = useRef(listings);
+  listingsRef.current = listings;
+  // Same idea, for the sync effect: it only depends on `listings`
+  // (plus map/markerLibrary) so a kind/buildContent/onMarkerPress change
+  // doesn't also trigger it - that's the rebuild effect's job instead.
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
+  const buildContentRef = useRef(buildContent);
+  buildContentRef.current = buildContent;
+  const onMarkerPressRef = useRef(onMarkerPress);
+  onMarkerPressRef.current = onMarkerPress;
 
+  // Full rebuild: creates the clusterer and every marker from scratch.
+  // Fires on mount and on the rare kind/renderer/buildContent/onMarkerPress
+  // change, but deliberately not on listings churn - that's handled
+  // incrementally by the sync effect below instead, which is what avoids
+  // tearing down and recreating every unchanged marker on every pan.
   useEffect(() => {
     if (!map || !markerLibrary) return;
 
@@ -330,9 +356,11 @@ function ClusteredMarkers({
     // to this specific layer's own listings, so a community/search view
     // always has its own clear #1 marker rather than comparing against
     // listings elsewhere on the map.
-    const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
+    const currentListings = listingsRef.current;
+    const maxScore = currentListings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
 
-    const entries = listings.map((listing: MapListing) => {
+    const entries = new Map<string, { marker: google.maps.marker.AdvancedMarkerElement; listing: MapListing }>();
+    currentListings.forEach((listing: MapListing) => {
       const selected = listing.id === selectedListingIdRef.current;
       const marker = new markerLibrary.AdvancedMarkerElement({
         position: { lat: listing.lat, lng: listing.lng },
@@ -346,42 +374,112 @@ function ClusteredMarkers({
         // what they want (addListener logs a deprecation warning).
         marker.addEventListener("gmp-click", () => onMarkerPress(listing, kind));
       }
-      return { marker, listing };
+      entries.set(listing.id, { marker, listing });
     });
     markerEntriesRef.current = entries;
 
     clustererRef.current = new MarkerClusterer({
       map,
-      markers: entries.map((entry) => entry.marker),
+      markers: Array.from(entries.values()).map((entry) => entry.marker),
       renderer,
       onClusterClick: handleClusterClick,
     });
 
     return () => {
+      // Reads markerEntriesRef.current rather than closing over `entries`
+      // directly so a listings-driven add/remove from the sync effect
+      // since this ran is still fully cleared - same Map object, just
+      // possibly mutated in place by then.
       clustererRef.current?.clearMarkers();
-      entries.forEach(({ marker }) => {
+      markerEntriesRef.current.forEach(({ marker }) => {
         marker.map = null;
       });
-      markerEntriesRef.current = [];
+      markerEntriesRef.current = new Map();
     };
     // selectedListingId is deliberately excluded - see selectedListingIdRef's
     // comment above and the restyle effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, markerLibrary, listings, kind, renderer, buildContent, onMarkerPress]);
+  }, [map, markerLibrary, kind, renderer, buildContent, onMarkerPress]);
+
+  // Incremental sync: on a listings change, diffs against whatever's
+  // already mounted instead of tearing the whole layer down - this is the
+  // fix for the pan-time flicker, since `listings` getting a new array
+  // reference (even for a purely additive change) used to blow away and
+  // recreate every unchanged marker too.
+  useEffect(() => {
+    if (!map || !markerLibrary || !clustererRef.current) return;
+
+    const entries = markerEntriesRef.current;
+    const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
+    const nextIds = new Set(listings.map((l) => l.id));
+
+    const toRemove: google.maps.marker.AdvancedMarkerElement[] = [];
+    entries.forEach((entry, id) => {
+      if (!nextIds.has(id)) {
+        entry.marker.map = null;
+        toRemove.push(entry.marker);
+        entries.delete(id);
+      }
+    });
+    if (toRemove.length > 0) clustererRef.current.removeMarkers(toRemove);
+
+    const toAdd: google.maps.marker.AdvancedMarkerElement[] = [];
+    listings.forEach((listing) => {
+      const existing = entries.get(listing.id);
+      if (!existing) {
+        const selected = listing.id === selectedListingIdRef.current;
+        const marker = new markerLibrary.AdvancedMarkerElement({
+          position: { lat: listing.lat, lng: listing.lng },
+          title: listing.name,
+          content: buildContentRef.current(selected, listing, maxScore),
+          gmpClickable: Boolean(onMarkerPressRef.current),
+          ...(selected ? { zIndex: SELECTED_Z_INDEX } : kindRef.current === "search" ? { zIndex: SEARCH_RESULT_Z_INDEX } : {}),
+        });
+        if (onMarkerPressRef.current) {
+          marker.addEventListener("gmp-click", () => onMarkerPressRef.current?.(listing, kindRef.current));
+        }
+        entries.set(listing.id, { marker, listing });
+        toAdd.push(marker);
+      } else if (existing.listing !== listing) {
+        // Same place, but a genuinely different listing object (e.g. its
+        // score changed after a vote) - refresh the marker's content in
+        // place rather than destroying/recreating the marker itself.
+        existing.marker.content = buildContentRef.current(listing.id === selectedListingIdRef.current, listing, maxScore);
+        existing.listing = listing;
+      }
+    });
+    if (toAdd.length > 0) clustererRef.current.addMarkers(toAdd);
+  }, [listings, map, markerLibrary]);
 
   useEffect(() => {
     if (!restyleContent) return;
     const maxScore = listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0);
-    markerEntriesRef.current.forEach(({ marker, listing }) => {
+    const lastRestyled = lastRestyledRef.current;
+    markerEntriesRef.current.forEach(({ marker, listing }, id) => {
       const selected = listing.id === selectedListingId;
       // Same kind-aware baseline as the rebuild effect above - otherwise
       // an unselected "search" marker would drop from SEARCH_RESULT_Z_INDEX
       // back to the default stacking order the moment any selection
       // change fires for this layer, not just when it's deselected itself.
       marker.zIndex = selected ? SELECTED_Z_INDEX : kind === "search" ? SEARCH_RESULT_Z_INDEX : undefined;
+      const prev = lastRestyled.get(id);
+      // Skip the restyle (and the el.innerHTML/style rewrite it does) when
+      // nothing this marker's content actually depends on has changed -
+      // otherwise a `listings` reference change that only reflects one
+      // genuinely different entry (e.g. one new search result) would still
+      // regenerate every other, untouched marker's content on every pan.
+      if (prev && prev.selected === selected && prev.listing === listing && prev.maxScore === maxScore) {
+        return;
+      }
       if (marker.content instanceof HTMLElement) {
         restyleContent(marker.content, selected, listing, maxScore);
       }
+      lastRestyled.set(id, { selected, listing, maxScore });
+    });
+    // Drop bookkeeping for markers the sync effect has since removed, so
+    // this map doesn't grow unboundedly across a long session.
+    lastRestyled.forEach((_entry, id) => {
+      if (!markerEntriesRef.current.has(id)) lastRestyled.delete(id);
     });
   }, [selectedListingId, listings, restyleContent]);
 
