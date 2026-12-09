@@ -44,6 +44,17 @@ export interface MapViewProps {
   // that's a standing per-community toggle, this is whatever the search
   // box currently has typed.
   searchResults?: MapListing[];
+  // The community's true highest vote score across ALL its saved listings
+  // (not scoped to whatever's currently visible/filtered) - needed so an
+  // already-saved search marker (searchMarkerContent's saved-match branch,
+  // Map.web.tsx) sizes itself identically to how it would size as an
+  // ordinary submitted marker. Can't just reuse whatever the submitted
+  // layer computes internally: that layer's own `listings` prop is already
+  // filtered to exclude anything currently shown as a search match (see
+  // [slug].tsx's `mapListings`/`searchResultPlaceIds` de-dupe), so its own
+  // internal max-score computation can be missing exactly the listing in
+  // question.
+  communityMaxScore?: number;
   initialRegion: { lat: number; lng: number };
   // The listing whose detail sidebar is currently open, if any - that one
   // marker gets the "selected" treatment (bigger, haloed) so it's obvious

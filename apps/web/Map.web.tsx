@@ -1,5 +1,5 @@
 /// <reference types="google.maps" />
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { APIProvider, InfoWindow, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import {
   MarkerClusterer,
@@ -160,6 +160,25 @@ function restyleSubmittedMarker(el: HTMLElement, selected: boolean, listing: Map
   el.style.borderWidth = `${selected ? 3 : 1}px`;
 }
 
+// An already-saved "search the map" match: the same circle an ordinary
+// submitted marker would be (same shape/size/vote-scaling - reused via
+// submittedMarkerContent, not reimplemented), with a small magnifying-glass
+// glyph overlaid so it still reads as "this is a search hit" rather than
+// looking identical to every other saved pin. circleMarkerContent (which
+// submittedMarkerContent calls) already centers its content via flex, and
+// submitted markers never set a `label`, so overwriting innerHTML here
+// can't clobber anything.
+function savedMatchSearchMarkerContent(selected: boolean, listing: MapListing, maxScore: number): HTMLElement {
+  const el = submittedMarkerContent(selected, listing, maxScore);
+  el.innerHTML = `
+    <svg width="14" height="14" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="11" cy="11" r="7" stroke="${colors.surfaceCard}" stroke-width="2.2" fill="none"/>
+      <line x1="16" y1="16" x2="20" y2="20" stroke="${colors.surfaceCard}" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>
+  `;
+  return el;
+}
+
 // Google result: a hollow "unclaimed/preview" dot - deliberately quieter
 // than both terracotta (your data) and ink (a cluster of your data).
 function googleMarkerContent(): HTMLElement {
@@ -213,8 +232,14 @@ function styleSearchPin(el: HTMLElement, selected: boolean): void {
 // Its tip sits exactly at the SVG's bottom edge, so (unlike
 // circleMarkerContent) it needs no translateY recenter -
 // AdvancedMarkerElement's default bottom-center anchor is already correct
-// for a teardrop shape, selected or not.
-function searchMarkerContent(selected: boolean, listing: MapListing): HTMLElement {
+// for a teardrop shape, selected or not. An already-saved match
+// (isSavedMatch, with a score to size by) instead gets the circle-based
+// savedMatchSearchMarkerContent above - only a genuinely-unsaved result
+// still gets the teardrop.
+function searchMarkerContent(selected: boolean, listing: MapListing, maxScore: number): HTMLElement {
+  if (listing.isSavedMatch && listing.score !== undefined) {
+    return savedMatchSearchMarkerContent(selected, listing, maxScore);
+  }
   const el = document.createElement("div");
   el.style.cursor = "pointer";
   styleSearchPin(el, selected);
@@ -227,8 +252,14 @@ function searchMarkerContent(selected: boolean, listing: MapListing): HTMLElemen
 // since this pin's whole look is one innerHTML SVG string rather than
 // individually-styled sub-elements, "restyle" means regenerating that
 // markup via the shared helper above instead of touching individual
-// style properties.
-function restyleSearchMarker(el: HTMLElement, selected: boolean, listing: MapListing): void {
+// style properties. For an already-saved match, restyleSubmittedMarker
+// only ever touches width/height/boxShadow/borderWidth - never innerHTML -
+// so the magnifying-glass glyph set at creation time survives untouched.
+function restyleSearchMarker(el: HTMLElement, selected: boolean, listing: MapListing, maxScore: number): void {
+  if (listing.isSavedMatch && listing.score !== undefined) {
+    restyleSubmittedMarker(el, selected, listing, maxScore);
+    return;
+  }
   styleSearchPin(el, selected);
   el.innerHTML = searchPinMarkup(selected, Boolean(listing.isSavedMatch));
 }
@@ -553,6 +584,7 @@ export default function MapView({
   listings,
   googleResults,
   searchResults,
+  communityMaxScore,
   initialRegion,
   selectedListingId,
   selectedSearchResultId,
@@ -572,6 +604,25 @@ export default function MapView({
   communityName,
   onPreviewAdded,
 }: MapViewProps) {
+  // Wraps searchMarkerContent/restyleSearchMarker so the search layer's
+  // ClusteredMarkers instance sizes an already-saved match against the
+  // whole community's real top score (communityMaxScore) rather than the
+  // maxScore ClusteredMarkers would otherwise compute internally, scoped
+  // to just this layer's own, mostly score-less searchResults. Memoized on
+  // communityMaxScore alone so these keep a stable identity across
+  // unrelated re-renders - ClusteredMarkers' rebuild effect depends on
+  // buildContent/restyleContent, so a fresh function every render would
+  // tear down and rebuild every search marker on every render instead of
+  // just the incremental sync this file otherwise goes out of its way to do.
+  const searchBuildContent = useCallback(
+    (selected: boolean, listing: MapListing) => searchMarkerContent(selected, listing, communityMaxScore ?? 0),
+    [communityMaxScore],
+  );
+  const searchRestyleContent = useCallback(
+    (el: HTMLElement, selected: boolean, listing: MapListing) => restyleSearchMarker(el, selected, listing, communityMaxScore ?? 0),
+    [communityMaxScore],
+  );
+
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
   }
@@ -651,8 +702,8 @@ export default function MapView({
               listings={searchResults}
               kind="search"
               renderer={SEARCH_CLUSTER_RENDERER}
-              buildContent={searchMarkerContent}
-              restyleContent={restyleSearchMarker}
+              buildContent={searchBuildContent}
+              restyleContent={searchRestyleContent}
               onMarkerPress={onMarkerPress}
               selectedListingId={selectedSearchResultId}
             />

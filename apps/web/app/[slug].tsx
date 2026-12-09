@@ -134,16 +134,18 @@ export default function CommunityScreen() {
     const cache = searchMapListingCache.current;
     const nextCache = new Map<string, MapListing>();
     const result = searchResults.map((r) => {
-      const isSavedMatch = listings.some((l) => l.location.placeId === r.id);
+      const matched = listings.find((l) => l.location.placeId === r.id);
+      const isSavedMatch = Boolean(matched);
       const cached = cache.get(r.id);
       const entry =
         cached &&
         cached.name === r.name &&
         cached.lat === r.lat &&
         cached.lng === r.lng &&
-        cached.isSavedMatch === isSavedMatch
+        cached.isSavedMatch === isSavedMatch &&
+        cached.score === matched?.score
           ? cached
-          : { id: r.id, name: r.name, lat: r.lat, lng: r.lng, isSavedMatch };
+          : { id: r.id, name: r.name, lat: r.lat, lng: r.lng, isSavedMatch, score: matched?.score };
       nextCache.set(r.id, entry);
       return entry;
     });
@@ -164,6 +166,16 @@ export default function CommunityScreen() {
     const lng = listings.reduce((sum, l) => sum + l.location.lng, 0) / listings.length;
     return { lat, lng };
   }, [listings]);
+
+  // The community's true highest vote score across ALL its saved listings -
+  // deliberately computed from the raw `listings`, not `mapListings`, since
+  // `mapListings` is already filtered (see searchResultPlaceIds above) to
+  // exclude anything currently shown as a search match, so its own max
+  // score can be missing exactly the listing a saved search marker needs
+  // to size against. Feeds MapView's communityMaxScore prop, which an
+  // already-saved search marker needs to size itself the same way it would
+  // as an ordinary submitted marker.
+  const communityMaxScore = useMemo(() => listings.reduce((max, l) => Math.max(max, l.score ?? 0), 0), [listings]);
 
   // Mirrors the latest listings/searchResults into refs so handleMarkerPress
   // below can read them without closing over the state directly - that
@@ -329,6 +341,7 @@ export default function CommunityScreen() {
         <MapView
           listings={mapListings}
           searchResults={searchMapListings}
+          communityMaxScore={communityMaxScore}
           initialRegion={mapCenter}
           // An open previewTarget counts as "active" too, same as the full
           // info box - by construction only one of previewTarget/
