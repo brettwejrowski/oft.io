@@ -168,6 +168,7 @@ export default function Search() {
         onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
+        onAuthChange={setUser}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         loading={loading}
         error={error}

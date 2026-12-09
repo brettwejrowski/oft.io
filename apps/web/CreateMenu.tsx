@@ -4,6 +4,7 @@ import { MapPin, Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
 import AddLocationModal, { type AddLocationModalCommunity } from "./AddLocationModal";
 import CreateCommunityModal from "./CreateCommunityModal";
+import LoginPrompt from "./LoginPrompt";
 import { colors, fonts, radius, spacing } from "./theme";
 
 export interface CreateMenuProps {
@@ -15,6 +16,9 @@ export interface CreateMenuProps {
   defaultCommunityIds: string[];
   center: { lat: number; lng: number };
   user: PublicUser | null;
+  // Opens LoginPrompt directly when "+" is pressed while logged out,
+  // skipping the normal popover entirely.
+  onAuthChange: (user: PublicUser | null) => void;
   onCommunityCreated: (community: Community) => void;
   onLocationAdded: () => void;
   pickedCoords?: { lat: number; lng: number; placeId?: string } | null;
@@ -41,6 +45,7 @@ export default function CreateMenu({
   defaultCommunityIds,
   center,
   user,
+  onAuthChange,
   onCommunityCreated,
   onLocationAdded,
   pickedCoords,
@@ -52,6 +57,7 @@ export default function CreateMenu({
   const [menuOpen, setMenuOpen] = useState(false);
   const [createVisible, setCreateVisible] = useState(false);
   const [addLocationVisible, setAddLocationVisible] = useState(false);
+  const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
   // A fresh map pick always means "show the add-a-place flow" for
   // whichever CreateMenu instance is the one listening for it (see
@@ -63,7 +69,20 @@ export default function CreateMenu({
 
   return (
     <View style={styles.anchor}>
-      <Pressable onPress={() => setMenuOpen((o) => !o)} hitSlop={8} style={[styles.button, size === "large" && styles.buttonLarge]}>
+      <Pressable
+        onPress={() => {
+          // Logged-out: skip the normal popover entirely - neither "Create
+          // a community" nor "Add a location" is reachable without an
+          // account, so there's nothing useful to show behind it.
+          if (!user) {
+            setLoginPromptVisible(true);
+            return;
+          }
+          setMenuOpen((o) => !o);
+        }}
+        hitSlop={8}
+        style={[styles.button, size === "large" && styles.buttonLarge]}
+      >
         <Plus size={size === "large" ? 20 : 14} weight="bold" color={colors.surfaceCard} />
       </Pressable>
       {menuOpen && (
@@ -120,6 +139,7 @@ export default function CreateMenu({
         pickedCoords={pickedCoords}
         onRequestPickOnMap={onRequestPickOnMap}
       />
+      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }

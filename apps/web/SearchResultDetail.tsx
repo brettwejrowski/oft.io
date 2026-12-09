@@ -4,6 +4,7 @@ import { ArrowSquareOut, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { fetchPlaceDetails, type GooglePlaceResult } from "./places";
+import LoginPrompt from "./LoginPrompt";
 import CommunityPill from "./CommunityPill";
 import type { AddLocationModalCommunity } from "./AddLocationModal";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
@@ -27,17 +28,29 @@ export interface SearchResultDetailProps {
   // ListingDetail for the new Listing so voting/commenting is immediately
   // available, same as if the pin had already been a saved match.
   onAdded: (listing: ListingWithLocation) => void;
+  // Opens LoginPrompt (via the "Log in to add it" hint below) - threaded
+  // in from the page, same as NavSidebar's own onAuthChange.
+  onAuthChange: (user: PublicUser | null) => void;
 }
 
 // Opens for a search-result pin that ISN'T already a saved Listing here
 // (see Map.types.ts's `isSavedMatch`) - the "easily add this" half of the
 // info box; the "already saved, vote/comment" half is just ListingDetail
 // itself, reused as-is once a match is found.
-export default function SearchResultDetail({ result, communities, initialCommunityId, user, onClose, onAdded }: SearchResultDetailProps) {
+export default function SearchResultDetail({
+  result,
+  communities,
+  initialCommunityId,
+  user,
+  onClose,
+  onAdded,
+  onAuthChange,
+}: SearchResultDetailProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [googleMapsUri, setGoogleMapsUri] = useState<string | null>(null);
+  const [loginPromptVisible, setLoginPromptVisible] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([initialCommunityId]);
 
   // Lazy-fetched only for this one clicked result, not for every search
@@ -133,8 +146,11 @@ export default function SearchResultDetail({ result, communities, initialCommuni
           {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
         </Pressable>
       ) : (
-        <Text style={styles.loginHint}>Log in to add it</Text>
+        <Pressable onPress={() => setLoginPromptVisible(true)}>
+          <Text style={styles.loginHint}>Log in to add it</Text>
+        </Pressable>
       )}
+      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }

@@ -104,6 +104,9 @@ export interface MapViewProps {
   // or SearchResultDetail).
   onOpenPreviewDetail?: () => void;
   onClosePreview?: () => void;
+  // Threaded through to MapPreviewOverlay's own "Log in to add it" hint -
+  // same pattern as onOpenPreviewDetail/onClosePreview above.
+  onAuthChange?: (user: PublicUser | null) => void;
   // The current community's id - needed so MapPreviewOverlay's quick-add
   // (for an "unsaved" previewTarget) knows which community to add to.
   communityId?: string;

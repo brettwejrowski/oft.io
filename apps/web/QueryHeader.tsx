@@ -5,6 +5,7 @@ import { List, Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
 import CreateCommunityModal from "./CreateCommunityModal";
 import CreateMenu from "./CreateMenu";
+import LoginPrompt from "./LoginPrompt";
 import Wordmark from "./Wordmark";
 import {
   buildCommunityNameRegex,
@@ -35,6 +36,9 @@ export interface QueryHeaderProps {
   onSubmit: (text: string) => void;
   communities: QueryHeaderCommunity[];
   user: PublicUser | null;
+  // Opens LoginPrompt from this header's own "Log in" link, and threaded
+  // through to the nested CreateMenu's "+" below.
+  onAuthChange: (user: PublicUser | null) => void;
   // Opens NavSidebar - owned by the page, not this component, since the
   // sidebar's other content (moderator tools, recents) depends on
   // page-specific state this header doesn't have.
@@ -67,6 +71,7 @@ export default function QueryHeader({
   onSubmit,
   communities,
   user,
+  onAuthChange,
   onToggleSidebar,
   loading,
   error,
@@ -79,6 +84,7 @@ export default function QueryHeader({
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [createVisible, setCreateVisible] = useState(false);
   const [createInitialName, setCreateInitialName] = useState("");
+  const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
   const communityNameRegex = buildCommunityNameRegex(communities);
   const overlaySegments = splitIntoOverlaySegments(query, communityNameRegex);
@@ -211,11 +217,17 @@ export default function QueryHeader({
         </View>
 
         {loading && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
+        {!user && (
+          <Pressable onPress={() => setLoginPromptVisible(true)} hitSlop={8}>
+            <Text style={styles.loginLink}>Log in</Text>
+          </Pressable>
+        )}
         <CreateMenu
           communities={communities}
           defaultCommunityIds={currentCommunityIds}
           center={center}
           user={user}
+          onAuthChange={onAuthChange}
           onCommunityCreated={(c) => router.push(`/${c.slug}`)}
           onLocationAdded={onLocationAdded}
           pickedCoords={pickedCoords}
@@ -240,6 +252,7 @@ export default function QueryHeader({
         onClose={() => setCreateVisible(false)}
         onCreated={handleCreated}
       />
+      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }
@@ -337,6 +350,13 @@ const styles = StyleSheet.create({
   },
   overlayGhost: {
     color: colors.ink300,
+  },
+  // A peer of CreateMenu's "+" in the same row - plain text rather than a
+  // filled button, same weight as the row's other secondary affordances.
+  loginLink: {
+    fontFamily: fonts.bodySemibold,
+    fontSize: 14,
+    color: colors.brandTerracottaDeep,
   },
   createPromptRow: {
     flexDirection: "row",

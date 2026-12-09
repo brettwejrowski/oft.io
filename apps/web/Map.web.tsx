@@ -567,6 +567,7 @@ export default function MapView({
   user,
   onOpenPreviewDetail,
   onClosePreview,
+  onAuthChange,
   communityId,
   communityName,
   onPreviewAdded,
@@ -663,12 +664,21 @@ export default function MapView({
                   ? { lat: previewTarget.listing.location.lat, lng: previewTarget.listing.location.lng }
                   : { lat: previewTarget.result.lat, lng: previewTarget.result.lng }
               }
-              onCloseClick={onClosePreview}
+              // Disables Google's own header row entirely (including its
+              // default close "x") rather than just omitting onCloseClick -
+              // headerDisabled is what actually removes the chrome/padding;
+              // without it the header row's own fixed sizing still reserves
+              // space even with no onCloseClick wired up. MapPreviewOverlay
+              // supplies its own close button instead, routed to the same
+              // onClosePreview callback below.
+              headerDisabled
             >
               <MapPreviewOverlay
                 target={previewTarget}
                 user={user ?? null}
                 onOpenDetail={() => onOpenPreviewDetail?.()}
+                onClose={() => onClosePreview?.()}
+                onAuthChange={(u) => onAuthChange?.(u)}
                 communityId={communityId}
                 communityName={communityName}
                 onAdded={onPreviewAdded}

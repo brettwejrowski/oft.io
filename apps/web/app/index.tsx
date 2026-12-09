@@ -160,6 +160,7 @@ export default function Home() {
           defaultCommunityIds={[]}
           center={center}
           user={user}
+          onAuthChange={setUser}
           onCommunityCreated={handleCreated}
           onLocationAdded={() => {}}
           size="small"

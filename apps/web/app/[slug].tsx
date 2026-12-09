@@ -352,6 +352,7 @@ export default function CommunityScreen() {
           user={user}
           onOpenPreviewDetail={handleOpenPreviewDetail}
           onClosePreview={() => setPreviewTarget(null)}
+          onAuthChange={setUser}
           communityId={community?.id}
           communityName={community?.name}
           onPreviewAdded={handlePreviewAdded}
@@ -377,6 +378,7 @@ export default function CommunityScreen() {
           user={user}
           onClose={() => setSearchResultPreview(null)}
           onAdded={handleSearchResultAdded}
+          onAuthChange={setUser}
         />
       )}
       {community && (
@@ -404,6 +406,7 @@ export default function CommunityScreen() {
         onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
+        onAuthChange={setUser}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         center={mapCenter}
         onLocationAdded={refresh}
@@ -425,6 +428,7 @@ export default function CommunityScreen() {
             defaultCommunityIds={[community.id]}
             center={mapCenter}
             user={user}
+            onAuthChange={setUser}
             onCommunityCreated={(c) => router.push(`/${c.slug}`)}
             onLocationAdded={refresh}
             pickedCoords={pickedCoords}

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { CaretDown, CaretUp, ChatCircle } from "phosphor-react-native";
+import { CaretDown, CaretUp, ChatCircle, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { fetchPlaceDetails } from "./places";
+import LoginPrompt from "./LoginPrompt";
 import type { MapPreviewTarget } from "./Map.types";
 import { colors, fonts, radius, spacing } from "./theme";
 
@@ -14,6 +15,12 @@ export interface MapPreviewOverlayProps {
   // SearchResultDetail) - wired to the name and, for a saved Listing, the
   // comment count too.
   onOpenDetail: () => void;
+  // Our own in-content close button - replaces Google's own InfoWindow
+  // close chrome (see Map.web.tsx's headerDisabled), routed straight to
+  // the same close behavior that chrome used to trigger.
+  onClose: () => void;
+  // Opens LoginPrompt from the "Log in to add it" hint below.
+  onAuthChange: (user: PublicUser | null) => void;
   // Only used by the "unsaved" branch's quick-add - which community it adds to.
   communityId?: string;
   // Only used by the "unsaved" branch's quick-add - the "Add to {communityName}" label.
@@ -28,11 +35,21 @@ export interface MapPreviewOverlayProps {
 // ListingDetail's castVote/refreshComments, not shared - same known
 // limitation (a cast vote only updates this card's own local score, not the
 // page's listings state or the map's marker sizing).
-export default function MapPreviewOverlay({ target, user, onOpenDetail, communityId, communityName, onAdded }: MapPreviewOverlayProps) {
+export default function MapPreviewOverlay({
+  target,
+  user,
+  onOpenDetail,
+  onClose,
+  onAuthChange,
+  communityId,
+  communityName,
+  onAdded,
+}: MapPreviewOverlayProps) {
   const listing = target.kind === "listing" ? target.listing : null;
   const [myVote, setMyVote] = useState<1 | -1 | 0>(0);
   const [localScore, setLocalScore] = useState(listing?.score ?? 0);
   const [commentCount, setCommentCount] = useState<number | null>(null);
+  const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
   useEffect(() => {
     setMyVote(0);
@@ -72,6 +89,25 @@ export default function MapPreviewOverlay({ target, user, onOpenDetail, communit
     };
   }, [unsavedResultId]);
 
+  // Same idea, for an already-saved Listing - a Listing's own
+  // location.placeId is the same kind of Google placeId used above.
+  const listingPlaceId = target.kind === "listing" ? target.listing.location.placeId : null;
+  const [listingPhotoUrl, setListingPhotoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    setListingPhotoUrl(null);
+    if (!listingPlaceId) return;
+    let stale = false;
+    fetchPlaceDetails(listingPlaceId)
+      .then((details) => {
+        if (stale || !details) return;
+        setListingPhotoUrl(details.photoUrl);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [listingPlaceId]);
+
   if (target.kind === "unsaved") {
     const { result } = target;
 
@@ -94,22 +130,32 @@ export default function MapPreviewOverlay({ target, user, onOpenDetail, communit
     };
 
     return (
-      <View style={styles.card}>
-        {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
-        <Pressable onPress={onOpenDetail}>
-          <Text style={styles.name}>{result.name}</Text>
-        </Pressable>
-        {result.address && <Text style={styles.address}>{result.address}</Text>}
-        {error && <Text style={styles.error}>{error}</Text>}
-        {communityId &&
-          (user ? (
-            <Pressable style={[styles.submit, submitting && styles.submitDisabled]} onPress={add} disabled={submitting}>
-              {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add to {communityName}</Text>}
+      <>
+        <View style={styles.card}>
+          <View style={styles.headerRow}>
+            <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+              <Text style={styles.name}>{result.name}</Text>
             </Pressable>
-          ) : (
-            <Text style={styles.loginHint}>Log in to add it</Text>
-          ))}
-      </View>
+            <Pressable onPress={onClose} hitSlop={8}>
+              <X size={18} weight="bold" color={colors.ink600} />
+            </Pressable>
+          </View>
+          {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
+          {result.address && <Text style={styles.address}>{result.address}</Text>}
+          {error && <Text style={styles.error}>{error}</Text>}
+          {communityId &&
+            (user ? (
+              <Pressable style={[styles.submit, submitting && styles.submitDisabled]} onPress={add} disabled={submitting}>
+                {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add to {communityName}</Text>}
+              </Pressable>
+            ) : (
+              <Pressable onPress={() => setLoginPromptVisible(true)}>
+                <Text style={styles.loginHint}>Log in to add it</Text>
+              </Pressable>
+            ))}
+        </View>
+        <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+      </>
     );
   }
 
@@ -128,9 +174,15 @@ export default function MapPreviewOverlay({ target, user, onOpenDetail, communit
 
   return (
     <View style={styles.card}>
-      <Pressable onPress={onOpenDetail}>
-        <Text style={styles.name}>{listing!.location.name}</Text>
-      </Pressable>
+      <View style={styles.headerRow}>
+        <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+          <Text style={styles.name}>{listing!.location.name}</Text>
+        </Pressable>
+        <Pressable onPress={onClose} hitSlop={8}>
+          <X size={18} weight="bold" color={colors.ink600} />
+        </Pressable>
+      </View>
+      {listingPhotoUrl && <Image source={{ uri: listingPhotoUrl }} style={styles.photo} />}
       {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
       <View style={styles.row}>
         <View style={styles.voteStepper}>
@@ -152,12 +204,23 @@ export default function MapPreviewOverlay({ target, user, onOpenDetail, communit
 }
 
 const styles = StyleSheet.create({
-  // Deliberately narrow - this sits inside Google's own InfoWindow chrome
-  // (which already supplies the close "x" and the bubble/tail shape), so
-  // it only needs to size its own content, not a full card frame.
+  // Deliberately narrow - this sits inside the InfoWindow (Map.web.tsx),
+  // which still supplies the bubble/tail shape and its own content
+  // padding, but no longer any header/close chrome of its own (see
+  // headerDisabled there) - this card now owns its own close button
+  // instead.
   card: {
     width: 220,
     paddingVertical: spacing.xs,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  nameWrap: {
+    flex: 1,
+    marginRight: spacing.sm,
   },
   name: {
     fontFamily: fonts.bodySemibold,
@@ -174,6 +237,7 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 110,
     borderRadius: radius.card,
+    marginTop: spacing.sm,
     marginBottom: spacing.xs,
   },
   error: {
