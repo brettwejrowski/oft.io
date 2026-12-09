@@ -13,7 +13,7 @@ import MergeCommunityModal from "../MergeCommunityModal";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import SearchMapBar from "../SearchMapBar";
-import type { GooglePlaceResult } from "../places";
+import { fetchPlaceDetails, type GooglePlaceResult } from "../places";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
@@ -234,12 +234,26 @@ export default function CommunityScreen() {
   }, []);
 
   // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
-  // feeds the exact same pickedCoords the FAB's own "pick a spot on the
-  // map" flow uses, so the FAB's AddLocationModal pops open already
-  // resolving that place's real name/address, instead of Google's own
-  // default info-window bubble.
-  const handlePlaceClick = useCallback((placeId: string, latLng: { lat: number; lng: number }) => {
-    setPickedCoords({ ...latLng, placeId });
+  // resolves it and opens the same preview overlay a marker click would
+  // (listing variant if it's already a saved Listing, unsaved variant
+  // otherwise), instead of Google's own default info-window bubble.
+  const latestPlaceClickRef = useRef<string | null>(null);
+  const handlePlaceClick = useCallback((placeId: string, _latLng: { lat: number; lng: number }) => {
+    latestPlaceClickRef.current = placeId;
+    fetchPlaceDetails(placeId).then((details) => {
+      // A second, faster-resolving click on a different icon shouldn't be
+      // clobbered by this one's late arrival.
+      if (!details || latestPlaceClickRef.current !== placeId) return;
+      setModerateOpen(false);
+      setSelectedListing(null);
+      setSearchResultPreview(null);
+      const matched = listingsRef.current.find((l) => l.location.placeId === placeId);
+      setPreviewTarget(
+        matched
+          ? { kind: "listing", listing: matched }
+          : { kind: "unsaved", result: { id: placeId, name: details.name, address: details.address, lat: details.lat, lng: details.lng } },
+      );
+    });
   }, []);
 
   // What lets this page and /search fluidly swap: editing the header's
