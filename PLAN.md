@@ -11,7 +11,7 @@ Not a design doc or a backlog of ideas without a schedule — those belong in `d
 
 ## In Progress
 
-_Nothing in progress._
+- **Fix the "already-saved search result" marker design - this session's previous two attempts both landed on the wrong design** — explicit correction from the user after a repeated miss: for a search-the-map result that matches an already-saved Listing, the marker must be the *original* submitted-marker circle (same `circleMarkerContent` rendering, correctly vote-scaled via `markerSizeScale`) with the search/magnifying-glass glyph drawn *on top of* it - not the teardrop pin shape (`searchPinMarkup`) with a small corner badge, which is what both this session's de-dupe work and the subsequent placeId-data-fix left in place. A genuinely-unsaved search result keeps the existing teardrop design unchanged - this only changes the already-saved case's shape. Needs the matched Listing's real `score` carried through `app/[slug].tsx`'s `searchMapListings` (currently only carries `isSavedMatch`, not the actual score), plus a community-wide max score computed from the *unfiltered* `listings` (not the de-duped `mapListings`, which can exclude the exact listing in question) threaded down to `Map.web.tsx` so the search layer sizes a saved-match marker identically to how the submitted layer would have. See `docs/design/DESIGN_SYSTEM.md` ("Map markers") for context if useful, though this is user-directed, not from that doc.
 
 ## In Review
 
