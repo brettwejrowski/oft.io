@@ -160,7 +160,7 @@ export default function Search() {
           run full-height and the header needs to paint over their top
           edge, not the other way around. */}
       <NavSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user} onAuthChange={setUser} />
-      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} />
+      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} onAuthChange={setUser} />
 
       <QueryHeader
         query={query}

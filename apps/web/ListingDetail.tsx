@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { CaretDown, CaretUp, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
+import LoginPrompt from "./LoginPrompt";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Clears the floating QueryHeader, plus a bit of breathing room - the
@@ -17,6 +18,7 @@ export interface ListingDetailProps {
   listing: ListingWithLocation | null;
   user: PublicUser | null;
   onClose: () => void;
+  onAuthChange: (user: PublicUser | null) => void;
 }
 
 type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
@@ -28,7 +30,7 @@ type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
 // dedicated "get one listing" endpoint, so the score shown is whatever
 // App.tsx already had in its search results; a cast vote updates local
 // state only (not propagated back up to the map/list for this pass).
-export default function ListingDetail({ listing, user, onClose }: ListingDetailProps) {
+export default function ListingDetail({ listing, user, onClose, onAuthChange }: ListingDetailProps) {
   const [comments, setComments] = useState<Comments>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentBody, setCommentBody] = useState("");
@@ -36,6 +38,7 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
   const [myVote, setMyVote] = useState<1 | -1 | 0>(0);
   const [localScore, setLocalScore] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
   const listingId = listing?.id ?? null;
 
@@ -62,7 +65,10 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
   if (!listing) return null;
 
   const castVote = (value: 1 | -1) => {
-    if (!user) return;
+    if (!user) {
+      setLoginPromptVisible(true);
+      return;
+    }
     const nextValue = myVote === value ? 0 : value;
     const delta = nextValue - myVote;
     trpc.vote.cast
@@ -75,7 +81,11 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
   };
 
   const submitComment = () => {
-    if (!user || !commentBody.trim()) return;
+    if (!user) {
+      setLoginPromptVisible(true);
+      return;
+    }
+    if (!commentBody.trim()) return;
     setPosting(true);
     trpc.comment.create
       .mutate({ listingId: listing.id, body: commentBody.trim() })
@@ -102,7 +112,6 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
           <Pressable
             style={[styles.voteButton, myVote === 1 && styles.voteButtonUpActive]}
             onPress={() => castVote(1)}
-            disabled={!user}
           >
             <CaretUp size={16} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
           </Pressable>
@@ -110,12 +119,10 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
           <Pressable
             style={[styles.voteButton, myVote === -1 && styles.voteButtonDownActive]}
             onPress={() => castVote(-1)}
-            disabled={!user}
           >
             <CaretDown size={16} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
           </Pressable>
         </View>
-        {!user && <Text style={styles.loginHint}>Log in to vote</Text>}
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
@@ -134,26 +141,23 @@ export default function ListingDetail({ listing, user, onClose }: ListingDetailP
         </ScrollView>
       )}
 
-      {user ? (
-        <View style={styles.commentForm}>
-          <TextInput
-            style={styles.commentInput}
-            placeholder="Add a comment..."
-            placeholderTextColor={colors.ink300}
-            value={commentBody}
-            onChangeText={setCommentBody}
-          />
-          <Pressable
-            style={[styles.submitButton, (!commentBody.trim() || posting) && styles.submitButtonDisabled]}
-            onPress={submitComment}
-            disabled={!commentBody.trim() || posting}
-          >
-            <Text style={styles.submitButtonText}>{posting ? "..." : "Post"}</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Text style={styles.loginHint}>Log in to comment</Text>
-      )}
+      <View style={styles.commentForm}>
+        <TextInput
+          style={styles.commentInput}
+          placeholder="Add a comment..."
+          placeholderTextColor={colors.ink300}
+          value={commentBody}
+          onChangeText={setCommentBody}
+        />
+        <Pressable
+          style={[styles.submitButton, (!commentBody.trim() || posting) && styles.submitButtonDisabled]}
+          onPress={submitComment}
+          disabled={!commentBody.trim() || posting}
+        >
+          <Text style={styles.submitButtonText}>{posting ? "..." : "Post"}</Text>
+        </Pressable>
+      </View>
+      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }
@@ -235,12 +239,6 @@ const styles = StyleSheet.create({
     color: colors.ink900,
     minWidth: 20,
     textAlign: "center",
-  },
-  loginHint: {
-    fontFamily: fonts.body,
-    color: colors.ink300,
-    fontSize: 12,
-    marginLeft: spacing.xs,
   },
   sectionHeading: {
     fontFamily: fonts.bodySemibold,

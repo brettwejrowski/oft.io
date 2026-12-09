@@ -160,7 +160,11 @@ export default function MapPreviewOverlay({
   }
 
   const castVote = (value: 1 | -1) => {
-    if (!user || !listing) return;
+    if (!listing) return;
+    if (!user) {
+      setLoginPromptVisible(true);
+      return;
+    }
     const nextValue = myVote === value ? 0 : value;
     const delta = nextValue - myVote;
     trpc.vote.cast
@@ -173,33 +177,36 @@ export default function MapPreviewOverlay({
   };
 
   return (
-    <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
-          <Text style={styles.name}>{listing!.location.name}</Text>
-        </Pressable>
-        <Pressable onPress={onClose} hitSlop={8}>
-          <X size={18} weight="bold" color={colors.ink600} />
-        </Pressable>
-      </View>
-      {listingPhotoUrl && <Image source={{ uri: listingPhotoUrl }} style={styles.photo} />}
-      {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
-      <View style={styles.row}>
-        <View style={styles.voteStepper}>
-          <Pressable style={styles.voteButton} onPress={() => castVote(1)} disabled={!user}>
-            <CaretUp size={14} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
+    <>
+      <View style={styles.card}>
+        <View style={styles.headerRow}>
+          <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+            <Text style={styles.name}>{listing!.location.name}</Text>
           </Pressable>
-          <Text style={styles.score}>{localScore}</Text>
-          <Pressable style={styles.voteButton} onPress={() => castVote(-1)} disabled={!user}>
-            <CaretDown size={14} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
+          <Pressable onPress={onClose} hitSlop={8}>
+            <X size={18} weight="bold" color={colors.ink600} />
           </Pressable>
         </View>
-        <Pressable style={styles.commentCount} onPress={onOpenDetail}>
-          <ChatCircle size={14} weight="bold" color={colors.ink600} />
-          <Text style={styles.commentCountText}>{commentCount ?? "…"}</Text>
-        </Pressable>
+        {listingPhotoUrl && <Image source={{ uri: listingPhotoUrl }} style={styles.photo} />}
+        {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
+        <View style={styles.row}>
+          <View style={styles.voteStepper}>
+            <Pressable style={styles.voteButton} onPress={() => castVote(1)}>
+              <CaretUp size={14} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
+            </Pressable>
+            <Text style={styles.score}>{localScore}</Text>
+            <Pressable style={styles.voteButton} onPress={() => castVote(-1)}>
+              <CaretDown size={14} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
+            </Pressable>
+          </View>
+          <Pressable style={styles.commentCount} onPress={onOpenDetail}>
+            <ChatCircle size={14} weight="bold" color={colors.ink600} />
+            <Text style={styles.commentCountText}>{commentCount ?? "…"}</Text>
+          </Pressable>
+        </View>
       </View>
-    </View>
+      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+    </>
   );
 }
 
