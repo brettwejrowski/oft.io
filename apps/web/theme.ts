@@ -41,9 +41,6 @@ export const lightColors = {
   // selected marker's halo treatment, which didn't need changing.
   mapMarkerShadowDefault: "rgba(51,44,38,0.62)",
   mapMarkerHalo: "rgba(209,101,60,0.32)",
-  // Same hex as ink900 - a cluster bubble just needs to read as clearly
-  // not a single terracotta marker; no green needed to do that.
-  mapCluster: "#332C26",
   // Selected-search-pin halo: ink-toned (same rgb as mapMarkerShadow)
   // rather than reusing terracotta's mapMarkerHalo - a terracotta glow
   // around the dark teardrop pin would look like a mismatched borrow from

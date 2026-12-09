@@ -257,7 +257,7 @@ function clusterRenderer(fillColor: string, textColor: string): Renderer {
   };
 }
 
-const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.mapCluster, colors.surfaceCard);
+const SUBMITTED_CLUSTER_RENDERER = clusterRenderer(colors.mapMarker, colors.surfaceCard);
 const GOOGLE_CLUSTER_RENDERER = clusterRenderer(colors.surfaceCard, colors.ink600);
 const SEARCH_CLUSTER_RENDERER = clusterRenderer(colors.ink900, colors.surfaceCard);
 
