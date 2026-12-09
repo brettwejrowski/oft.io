@@ -104,9 +104,18 @@ export default function CommunityScreen() {
       .catch(() => setIsModerator(false));
   }, [user, community]);
 
+  // Listings whose placeId currently matches a visible search result - the
+  // search layer's own "already saved" pin is the sole marker/click-target
+  // for that spot, so the submitted layer below skips rendering one too
+  // (otherwise both layers stack an identical marker at that coordinate).
+  const searchResultPlaceIds = useMemo(() => new Set(searchResults.map((r) => r.id)), [searchResults]);
+
   const mapListings: MapListing[] = useMemo(
-    () => listings.map((l) => ({ id: l.id, name: l.location.name, lat: l.location.lat, lng: l.location.lng, score: l.score })),
-    [listings],
+    () =>
+      listings
+        .filter((l) => !searchResultPlaceIds.has(l.location.placeId))
+        .map((l) => ({ id: l.id, name: l.location.name, lat: l.location.lat, lng: l.location.lng, score: l.score })),
+    [listings, searchResultPlaceIds],
   );
 
   // "Search the map" results as their own pin layer (SearchMapBar renders
@@ -142,12 +151,19 @@ export default function CommunityScreen() {
     return result;
   }, [searchResults, listings]);
 
+  // Deliberately computed from raw `listings`, not the (now search-filtered)
+  // `mapListings` - keeping this off searchResults avoids making the map's
+  // center reactive to search activity, which previously fed a
+  // same-value-but-new-identity object into SearchMapBar's `center` prop and
+  // retriggered its collapsed-state effect into an infinite setSearchResults
+  // loop (that effect's own re-firing is pre-existing/out of scope - this
+  // just stops handing it a reason to fire from search activity alone).
   const mapCenter = useMemo(() => {
-    if (mapListings.length === 0) return DEFAULT_CENTER;
-    const lat = mapListings.reduce((sum, l) => sum + l.lat, 0) / mapListings.length;
-    const lng = mapListings.reduce((sum, l) => sum + l.lng, 0) / mapListings.length;
+    if (listings.length === 0) return DEFAULT_CENTER;
+    const lat = listings.reduce((sum, l) => sum + l.location.lat, 0) / listings.length;
+    const lng = listings.reduce((sum, l) => sum + l.location.lng, 0) / listings.length;
     return { lat, lng };
-  }, [mapListings]);
+  }, [listings]);
 
   // Mirrors the latest listings/searchResults into refs so handleMarkerPress
   // below can read them without closing over the state directly - that
