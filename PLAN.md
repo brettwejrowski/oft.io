@@ -6,7 +6,9 @@ Not a design doc or a backlog of ideas without a schedule — those belong in `d
 
 ## Queued
 
-_Nothing queued._
+- **Phase 0: accounts & EAS/Maps project setup** — see `docs/design/NATIVE_MOBILE_ROADMAP.md`. Mostly external dashboard work only the user can do (Apple Developer Program enrollment, Google Play Console account, EAS project init, Google Maps API keys for iOS/Android, a Google OAuth iOS client id in the existing Google Cloud project). Not dispatchable to a worker as-is; offered to generate an interactive wizard script for the dashboard-click-through parts (`wizard` skill) if wanted. Apple Developer Program enrollment specifically is worth starting early in parallel (approval can take time) even though it only blocks physical-device/TestFlight testing, not Simulator-based work on Phase 1/2 below.
+- **Phase 1: native auth scaffolding** — see `docs/design/NATIVE_MOBILE_ROADMAP.md`. Add `expo-auth-session`, `expo-web-browser`, `expo-secure-store`; build the native Google sign-in flow; store the session (the bare JWT `signSession` already returns today, currently unused by any client) in SecureStore instead of relying on a cookie; attach it as a `Authorization: Bearer` header on native tRPC requests. Web's existing cookie flow is untouched - additive only. Code/package-install/typecheck work can proceed now; live end-to-end testing of the actual Google sign-in round-trip is blocked on Phase 0's Google OAuth iOS client id existing.
+- **Phase 1: platform-aware tRPC client base URL** — see `docs/design/NATIVE_MOBILE_ROADMAP.md`. `apps/web/trpc.ts` currently falls back to a bare `http://localhost:4000`, which resolves differently per native target (iOS simulator vs. Android emulator's `10.0.2.2` vs. a physical device's LAN IP). Make it env-driven (`EXPO_PUBLIC_API_URL`) with sane per-platform dev defaults. Small, self-contained, no external blockers - dispatchable immediately.
 
 ## In Progress
 
