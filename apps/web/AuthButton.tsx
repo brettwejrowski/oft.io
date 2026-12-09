@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, TextIn
 import { UserCircle } from "phosphor-react-native";
 import type { PublicUser } from "@oft/api";
 import { colors, fonts, radius, spacing } from "./theme";
+import { NativeGoogleSignInButton, setStoredToken } from "./nativeAuth";
 
 export interface AuthButtonProps {
   user: PublicUser | null;
@@ -21,6 +22,9 @@ export interface AuthButtonProps {
 // are being built in parallel, to avoid colliding on shared files.
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+// Native's own client id lives in nativeAuth.ts, which owns the rest of
+// the native sign-in flow (its component already no-ops when this is unset).
+const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
 // Minimal ambient typing for the one Google Identity Services surface we
 // use - there's no @types package for this API (it's distinct from the
@@ -139,6 +143,7 @@ export default function AuthButton({ user, onAuthChange, variant = "icon" }: Aut
 
   const logOut = (onDone: () => void) => {
     fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" })
+      .then(() => (Platform.OS === "web" ? Promise.resolve() : setStoredToken(null)))
       .then(() => {
         onDone();
         onAuthChange(null);
@@ -177,10 +182,19 @@ export default function AuthButton({ user, onAuthChange, variant = "icon" }: Aut
     );
   }
 
-  if (GOOGLE_CLIENT_ID) {
+  if (Platform.OS === "web" && GOOGLE_CLIENT_ID) {
     return (
       <View>
         <GoogleSignInButton onSignedIn={onAuthChange} onError={setError} />
+        {error && <Text style={styles.error}>{error}</Text>}
+      </View>
+    );
+  }
+
+  if (Platform.OS !== "web" && GOOGLE_IOS_CLIENT_ID) {
+    return (
+      <View>
+        <NativeGoogleSignInButton onSignedIn={onAuthChange} onError={setError} />
         {error && <Text style={styles.error}>{error}</Text>}
       </View>
     );
