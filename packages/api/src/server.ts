@@ -60,14 +60,16 @@ const authRoutes: Record<string, (req: http.IncomingMessage, res: http.ServerRes
   },
 };
 
-// Dev-only CORS: reflects the request's Origin so the Expo web client
-// (localhost:8081, or whatever port Metro picks) can call this server
-// with credentials (the session cookie). A production deployment should
-// replace this with an explicit origin allowlist instead of reflecting
-// every caller.
+// Dev (ALLOWED_ORIGINS unset): reflects the request's Origin so the Expo
+// web client (localhost:8081, or whatever port Metro picks) can call this
+// server with credentials (the session cookie), with zero config needed.
+// Production (ALLOWED_ORIGINS set): only reflects an Origin that's in the
+// comma-separated allowlist, instead of reflecting every caller.
+const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",").map((o) => o.trim());
+
 function setCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse) {
   const origin = req.headers.origin;
-  if (origin) {
+  if (origin && (!allowedOrigins || allowedOrigins.includes(origin))) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");

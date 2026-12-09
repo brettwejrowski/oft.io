@@ -1,0 +1,86 @@
+# Render Blueprint - Infrastructure as Code for oft.io.
+#
+# See docs/design/DEPLOYMENT_PLAN.md for the full rationale behind choosing
+# Render, and Phases B/C/D this file implements. Phase A (creating the
+# Render account, connecting this repo, pointing a real domain at it) is a
+# separate, user-driven step tracked in TODO.md - this file does nothing on
+# its own until that connection exists.
+#
+# Schema confirmed against Render's own current docs (checked Dec 2026):
+# https://render.com/docs/blueprint-spec
+# https://render.com/docs/infrastructure-as-code
+# https://render.com/docs/monorepo-support
+#
+# No `rootDir` is set on either service: this is a pnpm workspace, and
+# `pnpm --filter <pkg>` commands are meant to run from the workspace root
+# (where pnpm-workspace.yaml lives) so the whole dependency graph resolves -
+# rootDir would change the working directory for build/start/pre-deploy and
+# complicate that for no benefit here. All paths below are relative to the
+# repo root as a result.
+
+databases:
+  - name: oft-postgres
+    # `plan` is intentionally left unset. Render's own docs note the free
+    # Postgres plan expires after a limited trial period, which would
+    # eventually force a manual recreation - cutting against this plan's
+    # "zero ongoing intervention" goal. Pick an explicit paid plan during
+    # Phase A if long-term persistence matters, rather than relying on
+    # whatever Render defaults an unset `plan` to.
+
+services:
+  # The tRPC API: a plain long-running Node `http` server (see
+  # packages/api/src/server.ts), run as-is - no serverless adapter needed.
+  - type: web
+    runtime: node
+    name: oft-api
+    # Migrations run as the last step of buildCommand rather than via
+    # Render's dedicated preDeployCommand slot: that slot requires a paid
+    # plan, and this achieves the same "no manual migration step" goal on
+    # the free tier, with the minor tradeoff that a migration failure shows
+    # up as a build failure rather than its own separate dashboard step.
+    buildCommand: pnpm install && pnpm --filter @oft/db generate && pnpm --filter @oft/db build && pnpm --filter @oft/api build && pnpm --filter @oft/db migrate:deploy
+    startCommand: node packages/api/dist/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: oft-postgres
+          property: connectionString
+      # Render generates and manages this value itself - nothing to set by
+      # hand (see TODO.md).
+      - key: SESSION_JWT_SECRET
+        generateValue: true
+      # The web service's predictable *.onrender.com URL. Update this if/when
+      # a custom domain replaces it.
+      - key: ALLOWED_ORIGINS
+        value: https://oft-web.onrender.com
+      # Entered manually in Render's dashboard once connected (Phase A) -
+      # the same Google OAuth client id already used in local dev.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+
+  # The Expo web app, exported to a static bundle and served directly.
+  - type: web
+    runtime: static
+    name: oft-web
+    buildCommand: pnpm install && pnpm --filter @oft/web export:web
+    staticPublishPath: apps/web/dist
+    envVars:
+      # EXPO_PUBLIC_* vars are inlined into the static bundle at build time,
+      # not read at runtime - they're set on this build step, not as plain
+      # runtime env vars.
+      #
+      # The API service's predictable *.onrender.com URL. Update this if/when
+      # a custom domain replaces it.
+      - key: EXPO_PUBLIC_API_URL
+        value: https://oft-api.onrender.com
+      # Entered manually in Render's dashboard once connected (Phase A) -
+      # the same Google OAuth client id, Maps API key, and Map ID already
+      # used in local dev.
+      - key: EXPO_PUBLIC_GOOGLE_CLIENT_ID
+        sync: false
+      - key: EXPO_PUBLIC_GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID
+        sync: false
