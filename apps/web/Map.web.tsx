@@ -268,8 +268,12 @@ const SEARCH_CLUSTER_RENDERER = clusterRenderer(colors.ink900, colors.surfaceCar
 // context, including the neighbouring pins, drops out of frame. So the
 // fitted zoom is capped at a comfort ceiling. For a geographically
 // spread-out cluster, fitBounds already lands at or below that cap, so the
-// fit is used as-is with no adjustment.
-const MAX_CLUSTER_CLICK_ZOOM = 16;
+// fit is used as-is with no adjustment. The ceiling must be at least 17,
+// not 16: 16 is MarkerClusterer's own default `maxZoom`, and its tree still
+// re-clusters at exactly that zoom (it only stops once the map's zoom
+// exceeds `maxZoom`), so capping at 16 could leave the very markers the
+// click was trying to separate still grouped.
+const MAX_CLUSTER_CLICK_ZOOM = 17;
 
 const handleClusterClick: onClusterClickHandler = (_event, cluster, map) => {
   if (!cluster.bounds) return;
