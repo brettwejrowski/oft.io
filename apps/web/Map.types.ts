@@ -1,9 +1,19 @@
+import type { ListingWithLocation, PublicUser } from "@oft/api";
+import type { GooglePlaceResult } from "./places";
+
 export interface MapBounds {
   north: number;
   south: number;
   east: number;
   west: number;
 }
+
+// What the floating preview card (MapPreviewOverlay, shown in an
+// InfoWindow - see Map.web.tsx) is currently showing, if anything - plain
+// data only (no JSX) to keep this file framework-neutral. A "listing" is
+// reached either by its own submitted marker or a search pin that matches
+// an already-saved Listing; "unsaved" is a search pin with no Listing yet.
+export type MapPreviewTarget = { kind: "listing"; listing: ListingWithLocation } | { kind: "unsaved"; result: GooglePlaceResult };
 
 export interface MapListing {
   id: string;
@@ -82,4 +92,16 @@ export interface MapViewProps {
   // really on screen instead of a static community-center guess. Web only
   // for now, same as MapBoundsReporter itself.
   onBoundsChanged?: (bounds: MapBounds) => void;
+  // Non-null shows MapPreviewOverlay in an InfoWindow anchored at the
+  // relevant pin - see [slug].tsx's previewTarget state and
+  // handleOpenPreviewDetail for how a marker click sets this before the
+  // full info box opens.
+  previewTarget?: MapPreviewTarget | null;
+  // Needed by MapPreviewOverlay's own vote-casting - same requirement as
+  // ListingDetail's `user` prop.
+  user?: PublicUser | null;
+  // Promotes the current previewTarget to its full info box (ListingDetail
+  // or SearchResultDetail).
+  onOpenPreviewDetail?: () => void;
+  onClosePreview?: () => void;
 }

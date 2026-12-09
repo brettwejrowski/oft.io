@@ -1,6 +1,6 @@
 /// <reference types="google.maps" />
 import { useEffect, useRef } from "react";
-import { APIProvider, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { APIProvider, InfoWindow, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import {
   MarkerClusterer,
   type Renderer,
@@ -9,6 +9,7 @@ import {
 import { StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { MapListing, MapViewProps, MarkerKind } from "./Map.types";
+import MapPreviewOverlay from "./MapPreviewOverlay";
 import { colors, fonts } from "./theme";
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -538,6 +539,10 @@ export default function MapView({
   faded = false,
   panTo,
   onBoundsChanged,
+  previewTarget,
+  user,
+  onOpenPreviewDetail,
+  onClosePreview,
 }: MapViewProps) {
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
@@ -623,6 +628,18 @@ export default function MapView({
               onMarkerPress={onMarkerPress}
               selectedListingId={selectedSearchResultId}
             />
+          )}
+          {previewTarget && (
+            <InfoWindow
+              position={
+                previewTarget.kind === "listing"
+                  ? { lat: previewTarget.listing.location.lat, lng: previewTarget.listing.location.lng }
+                  : { lat: previewTarget.result.lat, lng: previewTarget.result.lng }
+              }
+              onCloseClick={onClosePreview}
+            >
+              <MapPreviewOverlay target={previewTarget} user={user ?? null} onOpenDetail={() => onOpenPreviewDetail?.()} />
+            </InfoWindow>
           )}
         </GoogleMap>
       </APIProvider>

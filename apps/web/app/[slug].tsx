@@ -4,7 +4,7 @@ import { StyleSheet, Text, Pressable, View } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapBounds, MapListing, MapViewProps, MarkerKind } from "../Map.types";
+import type { MapBounds, MapListing, MapPreviewTarget, MapViewProps, MarkerKind } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import SearchResultDetail from "../SearchResultDetail";
 import CreateMenu from "../CreateMenu";
@@ -51,6 +51,10 @@ export default function CommunityScreen() {
   // A search-result pin that isn't a saved Listing here yet - opens
   // SearchResultDetail instead of ListingDetail (see handleMarkerPress).
   const [searchResultPreview, setSearchResultPreview] = useState<GooglePlaceResult | null>(null);
+  // The floating preview card (MapPreviewOverlay) a marker click opens
+  // first - promoting it to the full info box is what sets
+  // selectedListing/searchResultPreview above (see handleOpenPreviewDetail).
+  const [previewTarget, setPreviewTarget] = useState<MapPreviewTarget | null>(null);
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
   // The live map's current viewport (Map.web.tsx's MapBoundsReporter) - fed
   // into SearchMapBar so "search the map" can restrict to what's actually
@@ -158,36 +162,45 @@ export default function CommunityScreen() {
   searchResultsRef.current = searchResults;
 
   const handleMarkerPress = useCallback((marker: MapListing, kind: MarkerKind) => {
-    // Only one docked sidebar at a time (see ModeratePanel's own doc
-    // comment) - any marker click always means "show this one", not
+    // Only one docked/floating thing at a time (see ModeratePanel's own
+    // doc comment) - any marker click always means "show this one", not
     // "keep reviewing" or "keep that other info box open".
     setModerateOpen(false);
+    setSelectedListing(null);
     setSearchResultPreview(null);
-    // A search-result pin opens an info box rather than zooming to it -
+    // A search-result pin opens a preview rather than zooming to it -
     // already-saved (isSavedMatch) means it's a real Listing, so reuse
-    // the exact same ListingDetail a normal marker click opens;
-    // otherwise there's nothing to show yet but the Google result
-    // itself, via SearchResultDetail's "add this" flow. It still pans
-    // (not zooms) there first, since a result from off-screen would
-    // otherwise open an info box for a pin the user can't even see.
-    // The search bar/its pins are left exactly as they are - clicking
-    // through a few results shouldn't mean re-typing the query each
-    // time.
+    // the exact same preview (and, once opened, ListingDetail) a normal
+    // marker click uses; otherwise there's nothing to show yet but the
+    // Google result itself, via SearchResultDetail's "add this" flow. It
+    // still pans (not zooms) there first, since a result from off-screen
+    // would otherwise preview a pin the user can't even see. The search
+    // bar/its pins are left exactly as they are - clicking through a few
+    // results shouldn't mean re-typing the query each time.
     if (kind === "search") {
       const found = searchResultsRef.current.find((r) => r.id === marker.id);
       if (!found) return;
       const matched = listingsRef.current.find((l) => l.location.placeId === found.id);
-      if (matched) {
-        setSelectedListing(matched);
-      } else {
-        setSelectedListing(null);
-        setSearchResultPreview(found);
-      }
+      setPreviewTarget(matched ? { kind: "listing", listing: matched } : { kind: "unsaved", result: found });
       setPanTo({ lat: found.lat, lng: found.lng });
       return;
     }
-    setSelectedListing(listingsRef.current.find((l) => l.id === marker.id) ?? null);
+    const listing = listingsRef.current.find((l) => l.id === marker.id);
+    setPreviewTarget(listing ? { kind: "listing", listing } : null);
   }, []);
+
+  // The preview's name/comment-count calls this to promote it to the full
+  // info box - same branches handleMarkerPress used to run directly, just
+  // one step later.
+  const handleOpenPreviewDetail = useCallback(() => {
+    if (!previewTarget) return;
+    setPreviewTarget(null);
+    if (previewTarget.kind === "listing") {
+      setSelectedListing(previewTarget.listing);
+    } else {
+      setSearchResultPreview(previewTarget.result);
+    }
+  }, [previewTarget]);
 
   // SearchResultDetail just saved a brand-new Listing - swap straight into
   // ListingDetail for it instead of just closing, so voting/commenting is
@@ -205,6 +218,7 @@ export default function CommunityScreen() {
   const openModerate = useCallback(() => {
     setSelectedListing(null);
     setSearchResultPreview(null);
+    setPreviewTarget(null);
     setSidebarOpen(false);
     setModerateOpen(true);
   }, []);
@@ -275,17 +289,28 @@ export default function CommunityScreen() {
           listings={mapListings}
           searchResults={searchMapListings}
           initialRegion={mapCenter}
-          selectedListingId={selectedListing?.id}
+          // An open previewTarget counts as "active" too, same as the full
+          // info box - by construction only one of previewTarget/
+          // selectedListing/searchResultPreview is ever non-null at once.
+          selectedListingId={selectedListing?.id ?? (previewTarget?.kind === "listing" ? previewTarget.listing.id : undefined)}
           // Whichever search-pin-shaped panel is actually open right now,
           // however it got opened - a submitted-marker click that happens
           // to match a visible search pin should still light that pin up,
           // not just the search-pin-click path (see MapViewProps' comment).
-          selectedSearchResultId={selectedListing?.location.placeId ?? searchResultPreview?.id}
+          selectedSearchResultId={
+            selectedListing?.location.placeId ??
+            searchResultPreview?.id ??
+            (previewTarget?.kind === "listing" ? previewTarget.listing.location.placeId : previewTarget?.result.id)
+          }
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
           panTo={panTo}
           onBoundsChanged={setMapBounds}
+          previewTarget={previewTarget}
+          user={user}
+          onOpenPreviewDetail={handleOpenPreviewDetail}
+          onClosePreview={() => setPreviewTarget(null)}
         />
       </View>
 
