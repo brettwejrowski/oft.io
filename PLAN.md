@@ -10,11 +10,15 @@ _Nothing queued._
 
 ## In Progress
 
-- **Fix insufficient zoom on cluster click (pool-tables community)** — `handleClusterClick` (`Map.web.tsx`) unconditionally subtracts `CLUSTER_CLICK_ZOOM_BACKOFF` (1) from `fitBounds`'s own computed zoom before capping at `MAX_CLUSTER_CLICK_ZOOM` (16). That's fine for a tight cluster (fitted ~19-20: backing off then capping still lands at 16), but for a geographically spread-out cluster whose natural fit is already *below* the cap (the likely pool-tables case - pool halls scattered across town, not bunched on one block), the unconditional `-1` zooms out past what `fitBounds` itself already determined was needed, making individual members harder to tell apart, not easier - the reported bug. Fix: only apply the backoff when the cap would actually have clamped something (fitted > max); otherwise use fitted's own value directly.
+_Nothing in progress._
 
 ## In Review
 
 _Nothing in review._
+
+## Done
+
+- **Fix insufficient zoom on cluster click (shooting-pool community)** — `handleClusterClick` (`Map.web.tsx`) unconditionally subtracted a 1-step "backoff" from `fitBounds`'s own computed zoom before capping at 16, which for a geographically spread-out cluster (fitted already below the cap - e.g. a few pool halls scattered across town, the reported `pool-tables` case, actually slugged `shooting-pool`) zoomed out *past* what `fitBounds` itself already determined was needed. Went through two rounds: the first fix correctly solved the reported bug but introduced a new discontinuity at the cap boundary (fitted=16 → 16, but fitted=17 → 15 - a tighter cluster ending up less zoomed in than a looser one); simplified to the actually-correct fix, `Math.min(fitted, MAX_CLUSTER_CLICK_ZOOM)` with the backoff concept dropped entirely (`CLUSTER_CLICK_ZOOM_BACKOFF` removed as unused) - reproduces the exact same zoom (16) the original code already gave every tight cluster, bug fixed for every spread-out one, no new discontinuity. Independently reviewed (PASS): diff scoped to exactly the intended three-line change, repo-wide grep confirmed the old constant is genuinely gone, typecheck clean, own independent math check across 6 values confirmed both required properties, live-verified by monkey-patching the actual `fitBounds`/`setZoom` calls on the real map instance (spread-out cluster: fitted=14, setZoom called with 14, not 13; tight cluster: fitted=21, setZoom called with 16), no console errors.
 
 ## Done
 

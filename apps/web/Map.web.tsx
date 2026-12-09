@@ -265,9 +265,10 @@ const SEARCH_CLUSTER_RENDERER = clusterRenderer(colors.ink900, colors.surfaceCar
 // `map.fitBounds(cluster.bounds)`, which frames the cluster's own bounding
 // box edge to edge - for a visually tight cluster (a few bars on one
 // block) that lands somewhere around zoom 20 and every bit of surrounding
-// context, including the neighbouring pins, drops out of frame. Fit as
-// before, then back off a step and cap the result.
-const CLUSTER_CLICK_ZOOM_BACKOFF = 1;
+// context, including the neighbouring pins, drops out of frame. So the
+// fitted zoom is capped at a comfort ceiling. For a geographically
+// spread-out cluster, fitBounds already lands at or below that cap, so the
+// fit is used as-is with no adjustment.
 const MAX_CLUSTER_CLICK_ZOOM = 16;
 
 const handleClusterClick: onClusterClickHandler = (_event, cluster, map) => {
@@ -275,7 +276,7 @@ const handleClusterClick: onClusterClickHandler = (_event, cluster, map) => {
   map.fitBounds(cluster.bounds);
   const fitted = map.getZoom();
   if (fitted == null) return;
-  map.setZoom(Math.min(fitted - CLUSTER_CLICK_ZOOM_BACKOFF, MAX_CLUSTER_CLICK_ZOOM));
+  map.setZoom(Math.min(fitted, MAX_CLUSTER_CLICK_ZOOM));
 };
 
 // Dynamic clustering (ADR-0002 correction): react-native-maps has no web
