@@ -2,6 +2,14 @@
 
 As of 2026-12-09. A running list of account/dashboard/decision items that only you can do — each one unblocks a specific piece of work queued in `PLAN.md`. Check things off as you go.
 
+## Core: real Google sign-in isn't set up yet
+
+Checked both `apps/web/.env` and `packages/api/.env` directly - neither has a Google OAuth client id configured (only Maps/DB keys exist). That's why logging in locally falls back to the plain name/email "Dev log in" form instead of a real "Sign in with Google" button - the code already has that fallback built in deliberately for exactly this situation (and it's already disabled in production regardless), but nobody's actually created the real client id yet.
+
+- [ ] Create a Google OAuth 2.0 Client ID (Web application type) in the existing Google Cloud project
+
+  Google Cloud Console → APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application. Add `http://localhost:8081` to Authorized JavaScript origins for local dev (add the production domain too, later, alongside the existing deploy-TODO item below). Set the resulting client id as `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `apps/web/.env` and `GOOGLE_CLIENT_ID` in `packages/api/.env` - once both are set, the real Google sign-in button replaces the dev-login form automatically, no code change needed.
+
 ## Native mobile (Phase 0)
 
 - [ ] Enroll in the Apple Developer Program ($99/year)
@@ -36,9 +44,9 @@ Platform: **Render**, chosen so deploys need no ongoing intervention from either
 
   No production domain is referenced anywhere in the codebase yet - confirm you already own it, or it needs purchasing (`.io` domains typically run $30-60/year). Not needed for the first deploy (Render provides working `*.onrender.com` URLs immediately) - only for pointing the real domain at it afterward.
 
-- [ ] Enter the existing Google OAuth client id and Maps API key/Map ID into Render's dashboard (one-time)
+- [ ] Enter the Google OAuth client id and Maps API key/Map ID into Render's dashboard (one-time)
 
-  `render.yaml` references these by name rather than hardcoding them, since they're secrets - Render can't generate or know them itself. These are values you already have (the same ones already used in local dev), just need pasting into Render's environment-variable UI once per service.
+  `render.yaml` references these by name rather than hardcoding them, since they're secrets - Render can't generate or know them itself. Once the Google OAuth client id above exists, this is just pasting the same values already used in local dev into Render's environment-variable UI, once per service.
 
 - [ ] Add the production web domain to the Google Cloud OAuth client's "Authorized JavaScript origins"
 
