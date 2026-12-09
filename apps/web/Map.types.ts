@@ -104,4 +104,14 @@ export interface MapViewProps {
   // or SearchResultDetail).
   onOpenPreviewDetail?: () => void;
   onClosePreview?: () => void;
+  // The current community's id - needed so MapPreviewOverlay's quick-add
+  // (for an "unsaved" previewTarget) knows which community to add to.
+  communityId?: string;
+  // The current community's display name, for the overlay's "Add to
+  // {communityName}" button label.
+  communityName?: string;
+  // Fires when the overlay's own quick-add succeeds, so the caller can
+  // promote straight into the full ListingDetail (mirrors onOpenPreviewDetail's
+  // promotion pattern, just triggered by a successful add instead of a click).
+  onPreviewAdded?: (listing: ListingWithLocation) => void;
 }

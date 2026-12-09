@@ -215,6 +215,17 @@ export default function CommunityScreen() {
     [refresh],
   );
 
+  // MapPreviewOverlay's own quick-add equivalent of handleSearchResultAdded
+  // above - just closes previewTarget instead of searchResultPreview.
+  const handlePreviewAdded = useCallback(
+    (listing: Listing) => {
+      setPreviewTarget(null);
+      setSelectedListing(listing);
+      refresh();
+    },
+    [refresh],
+  );
+
   const openModerate = useCallback(() => {
     setSelectedListing(null);
     setSearchResultPreview(null);
@@ -325,6 +336,9 @@ export default function CommunityScreen() {
           user={user}
           onOpenPreviewDetail={handleOpenPreviewDetail}
           onClosePreview={() => setPreviewTarget(null)}
+          communityId={community?.id}
+          communityName={community?.name}
+          onPreviewAdded={handlePreviewAdded}
         />
       </View>
 
@@ -342,8 +356,8 @@ export default function CommunityScreen() {
       {community && (
         <SearchResultDetail
           result={searchResultPreview}
-          communityId={community.id}
-          communityName={community.name}
+          communities={allCommunities}
+          initialCommunityId={community.id}
           user={user}
           onClose={() => setSearchResultPreview(null)}
           onAdded={handleSearchResultAdded}

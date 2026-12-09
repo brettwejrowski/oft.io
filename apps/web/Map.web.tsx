@@ -548,6 +548,9 @@ export default function MapView({
   user,
   onOpenPreviewDetail,
   onClosePreview,
+  communityId,
+  communityName,
+  onPreviewAdded,
 }: MapViewProps) {
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
@@ -643,7 +646,14 @@ export default function MapView({
               }
               onCloseClick={onClosePreview}
             >
-              <MapPreviewOverlay target={previewTarget} user={user ?? null} onOpenDetail={() => onOpenPreviewDetail?.()} />
+              <MapPreviewOverlay
+                target={previewTarget}
+                user={user ?? null}
+                onOpenDetail={() => onOpenPreviewDetail?.()}
+                communityId={communityId}
+                communityName={communityName}
+                onAdded={onPreviewAdded}
+              />
             </InfoWindow>
           )}
         </GoogleMap>

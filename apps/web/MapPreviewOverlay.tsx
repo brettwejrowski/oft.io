@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { CaretDown, CaretUp, ChatCircle } from "phosphor-react-native";
-import type { PublicUser } from "@oft/api";
+import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
+import { fetchPlaceDetails } from "./places";
 import type { MapPreviewTarget } from "./Map.types";
 import { colors, fonts, radius, spacing } from "./theme";
 
@@ -13,6 +14,12 @@ export interface MapPreviewOverlayProps {
   // SearchResultDetail) - wired to the name and, for a saved Listing, the
   // comment count too.
   onOpenDetail: () => void;
+  // Only used by the "unsaved" branch's quick-add - which community it adds to.
+  communityId?: string;
+  // Only used by the "unsaved" branch's quick-add - the "Add to {communityName}" label.
+  communityName?: string;
+  // Only used by the "unsaved" branch's quick-add - fires once the place is saved.
+  onAdded?: (listing: ListingWithLocation) => void;
 }
 
 // The compact "Reddit post preview" card an InfoWindow wraps (Map.web.tsx) -
@@ -21,7 +28,7 @@ export interface MapPreviewOverlayProps {
 // ListingDetail's castVote/refreshComments, not shared - same known
 // limitation (a cast vote only updates this card's own local score, not the
 // page's listings state or the map's marker sizing).
-export default function MapPreviewOverlay({ target, user, onOpenDetail }: MapPreviewOverlayProps) {
+export default function MapPreviewOverlay({ target, user, onOpenDetail, communityId, communityName, onAdded }: MapPreviewOverlayProps) {
   const listing = target.kind === "listing" ? target.listing : null;
   const [myVote, setMyVote] = useState<1 | -1 | 0>(0);
   const [localScore, setLocalScore] = useState(listing?.score ?? 0);
@@ -39,14 +46,69 @@ export default function MapPreviewOverlay({ target, user, onOpenDetail }: MapPre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listing?.id]);
 
+  // Quick-add state for the "unsaved" branch only.
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Lazy-fetched only for this one clicked result - mirrors
+  // SearchResultDetail's own photo fetch. Fails quietly: a broken photo
+  // fetch shouldn't block adding the place.
+  const unsavedResultId = target.kind === "unsaved" ? target.result.id : null;
+  useEffect(() => {
+    setPhotoUrl(null);
+    setSubmitting(false);
+    setError(null);
+    if (!unsavedResultId) return;
+    let stale = false;
+    fetchPlaceDetails(unsavedResultId)
+      .then((details) => {
+        if (stale || !details) return;
+        setPhotoUrl(details.photoUrl);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [unsavedResultId]);
+
   if (target.kind === "unsaved") {
     const { result } = target;
+
+    const add = () => {
+      if (!user || !communityId || !target || target.kind !== "unsaved") return;
+      setSubmitting(true);
+      setError(null);
+      trpc.location.create
+        .mutate({
+          placeId: result.id,
+          name: result.name,
+          address: result.address,
+          lat: result.lat,
+          lng: result.lng,
+          communityIds: [communityId],
+        })
+        .then(({ location, listings }) => onAdded?.({ ...listings[0], location }))
+        .catch((err) => setError(String(err)))
+        .finally(() => setSubmitting(false));
+    };
+
     return (
       <View style={styles.card}>
+        {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
         <Pressable onPress={onOpenDetail}>
           <Text style={styles.name}>{result.name}</Text>
         </Pressable>
         {result.address && <Text style={styles.address}>{result.address}</Text>}
+        {error && <Text style={styles.error}>{error}</Text>}
+        {communityId &&
+          (user ? (
+            <Pressable style={[styles.submit, submitting && styles.submitDisabled]} onPress={add} disabled={submitting}>
+              {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add to {communityName}</Text>}
+            </Pressable>
+          ) : (
+            <Text style={styles.loginHint}>Log in to add it</Text>
+          ))}
       </View>
     );
   }
@@ -107,6 +169,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.ink600,
     marginTop: spacing.xs / 2,
+  },
+  photo: {
+    width: "100%",
+    height: 110,
+    borderRadius: radius.card,
+    marginBottom: spacing.xs,
+  },
+  error: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.voteDown,
+    marginTop: spacing.xs,
+  },
+  submit: {
+    backgroundColor: colors.brandTerracotta,
+    borderRadius: radius.pill,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    alignItems: "center",
+    marginTop: spacing.sm,
+  },
+  submitDisabled: {
+    opacity: 0.6,
+  },
+  submitText: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
+    fontSize: 13,
+  },
+  loginHint: {
+    fontFamily: fonts.body,
+    color: colors.ink300,
+    fontSize: 12,
+    marginTop: spacing.sm,
   },
   row: {
     flexDirection: "row",

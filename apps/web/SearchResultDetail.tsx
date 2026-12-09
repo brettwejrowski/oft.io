@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { ArrowSquareOut, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { fetchPlaceDetails, type GooglePlaceResult } from "./places";
+import CommunityPill from "./CommunityPill";
+import type { AddLocationModalCommunity } from "./AddLocationModal";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Matches ListingDetail's own sidebar chrome (same clearance/width) so the
@@ -17,8 +19,8 @@ export interface SearchResultDetailProps {
   // null when nothing's open - same convention as ListingDetail's
   // `listing` prop.
   result: GooglePlaceResult | null;
-  communityId: string;
-  communityName: string;
+  communities: AddLocationModalCommunity[];
+  initialCommunityId: string;
   user: PublicUser | null;
   onClose: () => void;
   // Fires once the place is actually saved - the page swaps straight into
@@ -31,11 +33,12 @@ export interface SearchResultDetailProps {
 // (see Map.types.ts's `isSavedMatch`) - the "easily add this" half of the
 // info box; the "already saved, vote/comment" half is just ListingDetail
 // itself, reused as-is once a match is found.
-export default function SearchResultDetail({ result, communityId, communityName, user, onClose, onAdded }: SearchResultDetailProps) {
+export default function SearchResultDetail({ result, communities, initialCommunityId, user, onClose, onAdded }: SearchResultDetailProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [googleMapsUri, setGoogleMapsUri] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([initialCommunityId]);
 
   // Lazy-fetched only for this one clicked result, not for every search
   // suggestion - mirrors fetchPlaceDetails's existing use in AddLocationModal.
@@ -46,6 +49,7 @@ export default function SearchResultDetail({ result, communityId, communityName,
     setError(null);
     setPhotoUrl(null);
     setGoogleMapsUri(null);
+    setSelectedIds([initialCommunityId]);
 
     if (!result) return;
     let stale = false;
@@ -59,12 +63,17 @@ export default function SearchResultDetail({ result, communityId, communityName,
     return () => {
       stale = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
+
+  const toggleCommunity = useCallback((id: string) => {
+    setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }, []);
 
   if (!result) return null;
 
   const add = () => {
-    if (!user) return;
+    if (!user || selectedIds.length === 0) return;
     setSubmitting(true);
     setError(null);
     trpc.location.create
@@ -74,12 +83,23 @@ export default function SearchResultDetail({ result, communityId, communityName,
         address: result.address,
         lat: result.lat,
         lng: result.lng,
-        communityIds: [communityId],
+        communityIds: selectedIds,
       })
-      .then(({ location, listings }) => onAdded({ ...listings[0], location }))
+      .then(({ location, listings }) => {
+        const matching = listings.find((l) => l.communityId === initialCommunityId) ?? listings[0];
+        onAdded({ ...matching, location });
+      })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
   };
+
+  const communityPicker = (
+    <View style={styles.communityRow}>
+      {communities.map((c) => (
+        <CommunityPill key={c.id} name={c.name} selected={selectedIds.includes(c.id)} onPress={() => toggleCommunity(c.id)} />
+      ))}
+    </View>
+  );
 
   return (
     <View style={styles.panel}>
@@ -100,11 +120,17 @@ export default function SearchResultDetail({ result, communityId, communityName,
 
       <Text style={styles.meta}>Not yet on oft.io.</Text>
 
+      {communityPicker}
+
       {error && <Text style={styles.error}>{error}</Text>}
 
       {user ? (
-        <Pressable style={[styles.submit, submitting && styles.submitDisabled]} onPress={add} disabled={submitting}>
-          {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add to {communityName}</Text>}
+        <Pressable
+          style={[styles.submit, (submitting || selectedIds.length === 0) && styles.submitDisabled]}
+          onPress={add}
+          disabled={submitting || selectedIds.length === 0}
+        >
+          {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
         </Pressable>
       ) : (
         <Text style={styles.loginHint}>Log in to add it</Text>
@@ -171,6 +197,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.ink300,
     fontSize: 12,
+    marginTop: spacing.md,
+  },
+  communityRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
     marginTop: spacing.md,
   },
   error: {
