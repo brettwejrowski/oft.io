@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { APIProvider, InfoWindow, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import {
   MarkerClusterer,
+  type Marker,
   type Renderer,
   type onClusterClickHandler,
 } from "@googlemaps/markerclusterer";
@@ -232,10 +233,28 @@ function restyleSearchMarker(el: HTMLElement, selected: boolean, listing: MapLis
   el.innerHTML = searchPinMarkup(selected, Boolean(listing.isSavedMatch));
 }
 
+// A cluster bubble's size floor: reads a member marker's actual rendered
+// size straight off its content element's own style, with no DOM
+// measurement needed (and so no need for the element to be attached to the
+// document) - every marker in this file (circleMarkerContent,
+// styleSearchPin) sets `.content.style.width` directly at creation
+// time to its real px size, so parsing that back out is exact.
+function markerContentSize(marker: Marker): number {
+  if (!("content" in marker) || !(marker.content instanceof HTMLElement)) return 0;
+  const size = parseFloat(marker.content.style.width);
+  return Number.isNaN(size) ? 0 : size;
+}
+
 function clusterRenderer(fillColor: string, textColor: string): Renderer {
   return {
-    render: ({ count, position }) => {
-      const size = Math.min(52, Math.max(32, 28 + Math.log2(count) * 6));
+    render: ({ count, position, markers }) => {
+      const countBasedSize = Math.min(52, Math.max(32, 28 + Math.log2(count) * 6));
+      // The bubble is standing in for every marker it absorbed, so it can
+      // never be allowed to render smaller than the largest of them (e.g.
+      // a low-count cluster that happens to contain a vote-scaled
+      // submitted marker near its 2x max) - the count-based formula above
+      // stays the baseline, this just raises it to that floor when needed.
+      const size = Math.max(countBasedSize, ...(markers ?? []).map(markerContentSize));
       // Advanced markers for the bubbles too, so clusters and single pins
       // share one shadow treatment instead of one being outlined and the
       // other shadowed.
