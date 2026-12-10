@@ -152,7 +152,12 @@ export default function MapPreviewOverlay({
               <Pressable onPress={() => setLoginPromptVisible(true)}>
                 <Text style={styles.loginHint}>Log in to add it</Text>
               </Pressable>
-              <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+              <LoginPrompt
+                visible={loginPromptVisible}
+                onClose={() => setLoginPromptVisible(false)}
+                onAuthChange={onAuthChange}
+                escapeClipping
+              />
             </View>
           ))}
       </View>
@@ -199,7 +204,12 @@ export default function MapPreviewOverlay({
               <CaretDown size={14} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
             </Pressable>
           </View>
-          <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+          <LoginPrompt
+            visible={loginPromptVisible}
+            onClose={() => setLoginPromptVisible(false)}
+            onAuthChange={onAuthChange}
+            escapeClipping
+          />
         </View>
         <Pressable style={styles.commentCount} onPress={onOpenDetail}>
           <ChatCircle size={14} weight="bold" color={colors.ink600} />
