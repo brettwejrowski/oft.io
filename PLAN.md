@@ -11,7 +11,7 @@ Not a design doc or a backlog of ideas without a schedule — those belong in `d
 
 ## In Progress
 
-_Nothing in progress._
+- **`packages/api`'s `dev`/`start` scripts never actually loaded `packages/api/.env`** — real bug, found when a real Google sign-in attempt failed with "GOOGLE_CLIENT_ID is not set" despite it being correctly present in `packages/api/.env`. Root cause: `tsx` has no built-in `.env`-loading feature (confirmed by reading its own README - a prior assumption this session that it did was wrong); `DATABASE_URL` only ever appeared to work because `@prisma/client`'s own independent auto-load finds `packages/db/.env` (a separate, also-present copy) relative to the schema file, entirely unrelated to `packages/api/.env`'s existence. Fix: add `--env-file-if-exists=.env` to both the `dev` (`tsx watch`) and `start` (`node dist/server.js`) scripts in `packages/api/package.json` (Node 20.6+/this repo's Node 26 both support it natively) - the `-if-exists` variant specifically so production (Render, which injects real env vars directly and has no committed `.env` file at all) doesn't crash looking for a file that's never there. Manually verified unblocked right now via a one-off `npx tsx watch --env-file=.env src/server.ts` restart (confirmed: a real `/auth/google` call now gets past the `GOOGLE_CLIENT_ID` check); this PLAN.md item is about making the fix permanent in the actual scripts so the next normal `pnpm dev` doesn't regress.
 
 ## In Review
 
