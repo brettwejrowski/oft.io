@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { List, Plus } from "phosphor-react-native";
 import type { Community, PublicUser } from "@oft/api";
+import AuthButton from "./AuthButton";
 import CreateCommunityModal from "./CreateCommunityModal";
 import CreateMenu from "./CreateMenu";
 import LoginPrompt from "./LoginPrompt";
@@ -243,6 +244,7 @@ export default function QueryHeader({
           size="small"
           menuPlacement="below"
         />
+        {user && <AuthButton user={user} onAuthChange={onAuthChange} />}
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
       {showCreatePrompt ? (
