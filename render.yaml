@@ -66,6 +66,18 @@ services:
     name: oft-web
     buildCommand: pnpm install && pnpm --filter @oft/web export:web
     staticPublishPath: apps/web/dist
+    # Render's static sites default Cross-Origin-Opener-Policy to
+    # same-origin, which blocks the window.postMessage call Google
+    # Identity Services' sign-in popup uses to hand the credential back to
+    # this page - breaking login with "Cross-Origin-Opener-Policy policy
+    # would block the window.postMessage call" in the console.
+    # same-origin-allow-popups is Google's own documented fix: it still
+    # isolates this page from arbitrary cross-origin windows, but permits
+    # the one popup-opener relationship Sign-In needs.
+    headers:
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin-allow-popups
     envVars:
       # EXPO_PUBLIC_* vars are inlined into the static bundle at build time,
       # not read at runtime - they're set on this build step, not as plain
