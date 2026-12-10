@@ -2,13 +2,11 @@
 
 As of 2026-12-09. A running list of account/dashboard/decision items that only you can do — each one unblocks a specific piece of work queued in `PLAN.md`. Check things off as you go.
 
-## Core: real Google sign-in isn't set up yet
+## Core: real Google sign-in
 
-Checked both `apps/web/.env` and `packages/api/.env` directly - neither has a Google OAuth client id configured (only Maps/DB keys exist). That's why logging in locally falls back to the plain name/email "Dev log in" form instead of a real "Sign in with Google" button - the code already has that fallback built in deliberately for exactly this situation (and it's already disabled in production regardless), but nobody's actually created the real client id yet.
+- [x] Create a Google OAuth 2.0 Client ID (Web application type) in the existing Google Cloud project
 
-- [ ] Create a Google OAuth 2.0 Client ID (Web application type) in the existing Google Cloud project
-
-  Google Cloud Console → APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application. Add `http://localhost:8081` to Authorized JavaScript origins for local dev (add the production domain too, later, alongside the existing deploy-TODO item below). Set the resulting client id as `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `apps/web/.env` and `GOOGLE_CLIENT_ID` in `packages/api/.env` - once both are set, the real Google sign-in button replaces the dev-login form automatically, no code change needed.
+  Done - set in both `apps/web/.env` (`EXPO_PUBLIC_GOOGLE_CLIENT_ID`) and `packages/api/.env` (`GOOGLE_CLIENT_ID`), dev servers restarted to pick it up, live-verified: the "Dev log in" form is gone, replaced by a real "Sign in with Google" button everywhere it shows up (header, sidebar, the shared login prompt). Remember to add the production domain to this same OAuth client's Authorized JavaScript origins later, alongside the deploy-TODO item below.
 
 ## Native mobile (Phase 0)
 
