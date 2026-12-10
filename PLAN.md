@@ -6,7 +6,11 @@ Not a design doc or a backlog of ideas without a schedule — those belong in `d
 
 ## Queued
 
-- **ListingDetail polish: comment form position, "Add to communities", map-click-to-deselect** — three related requests, bundled into one entry since all three touch the same cluster of files (`ListingDetail.tsx`, `app/[slug].tsx`, `app/search.tsx`) that the in-progress/in-review edit/delete-submission entry above also touches - queued to dispatch *after* that one merges, to avoid two concurrent workers colliding on the same files.
+- **Phase 0: accounts & EAS/Maps project setup** — see `docs/design/NATIVE_MOBILE_ROADMAP.md`. Mostly external dashboard work only the user can do (Apple Developer Program enrollment, Google Play Console account, EAS project init, Google Maps API keys for iOS/Android, a Google OAuth iOS client id in the existing Google Cloud project). Not dispatchable to a worker as-is; offered to generate an interactive wizard script for the dashboard-click-through parts (`wizard` skill) if wanted. Apple Developer Program enrollment specifically is worth starting early in parallel (approval can take time) even though it only blocks physical-device/TestFlight testing, not Simulator-based work on Phase 1/2 below. Tracked for the user in the new "oft.io: Things I Need From You" doc alongside the deployment account items below.
+
+## In Progress
+
+- **ListingDetail polish: comment form position, "Add to communities", map-click-to-deselect** — three related requests, bundled into one entry since all three touch the same cluster of files (`ListingDetail.tsx`, `app/[slug].tsx`, `app/search.tsx`) the just-merged edit/delete-submission entry also touched. Dispatched now that that merge has landed.
 
   (1) **Move the comment form** - currently pinned at the very bottom of `ListingDetail.tsx`'s sidebar, below the full comments list. Move it up to sit right after the vote row (before the "Comments" heading/list), so adding a comment doesn't require scrolling past existing ones first.
 
@@ -14,15 +18,9 @@ Not a design doc or a backlog of ideas without a schedule — those belong in `d
 
   Sort order (three tiers, each internally stable, no duplicates across tiers): (a) recently-visited communities, most recent first - needs a new `recordRecentCommunityId`/`getRecentCommunityIds` pair in `recentHistory.ts` (parallel to its existing page-visit `recordRecent`/`getRecents`, not reusing that one directly since its entries mix single-community visits with multi-community `/search` visits and aren't cleanly reducible to plain community ids), written from `app/[slug].tsx`'s existing community-load effect; (b) communities the current user moderates - needs a new `community.myModeratedIds` query (`protectedProcedure`, no input beyond `ctx.user`, `prisma.moderator.findMany({ where: { userId } })` mapped to community ids - doesn't exist yet, `community.isModerator` only checks one community at a time); (c) everything else.
 
-  Needs a new `location.communityIds` query (input `{ locationId }`, returns the community ids this `Location` currently has a live (`deletedAt: null`, once the in-review entry above lands) `Listing` in) to know which pills are "already added" - doesn't exist yet. `ListingDetail.tsx` also needs the full community list threaded in as a new prop from both pages (mirroring how `communities={allCommunities}` is already passed to `CreateMenu`/`AddLocationModal` there).
+  Needs a new `location.communityIds` query (input `{ locationId }`, returns the community ids this `Location` currently has a live `deletedAt: null` `Listing` in) to know which pills are "already added" - doesn't exist yet. `ListingDetail.tsx` also needs the full community list threaded in as a new prop from both pages (mirroring how `communities={allCommunities}` is already passed to `CreateMenu`/`AddLocationModal` there).
 
   (3) **Clicking the map background while a sidebar/overlay is open should close it** - currently a blank map click (not a pick-a-spot mode, not a POI) is an explicit no-op in `Map.web.tsx`'s `onClick` handler. Add a new `onBackgroundClick?: () => void` `MapViewProps` field, called from that no-op branch; wire it in `app/[slug].tsx` to clear all three of `selectedListing`/`previewTarget`/`searchResultPreview` (by this file's own existing design comment, only one is ever non-null at a time, so clearing all three unconditionally is safe) and in `app/search.tsx` to clear its own simpler `selectedListing`.
-
-- **Phase 0: accounts & EAS/Maps project setup** — see `docs/design/NATIVE_MOBILE_ROADMAP.md`. Mostly external dashboard work only the user can do (Apple Developer Program enrollment, Google Play Console account, EAS project init, Google Maps API keys for iOS/Android, a Google OAuth iOS client id in the existing Google Cloud project). Not dispatchable to a worker as-is; offered to generate an interactive wizard script for the dashboard-click-through parts (`wizard` skill) if wanted. Apple Developer Program enrollment specifically is worth starting early in parallel (approval can take time) even though it only blocks physical-device/TestFlight testing, not Simulator-based work on Phase 1/2 below. Tracked for the user in the new "oft.io: Things I Need From You" doc alongside the deployment account items below.
-
-## In Progress
-
-_Nothing in progress._
 
 ## In Review
 
