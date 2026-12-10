@@ -51,10 +51,8 @@ services:
       # hand (see TODO.md).
       - key: SESSION_JWT_SECRET
         generateValue: true
-      # The web service's predictable *.onrender.com URL. Update this if/when
-      # a custom domain replaces it.
       - key: ALLOWED_ORIGINS
-        value: https://oft-web.onrender.com
+        value: https://oft.io,https://www.oft.io
       # Entered manually in Render's dashboard once connected (Phase A) -
       # the same Google OAuth client id already used in local dev.
       - key: GOOGLE_CLIENT_ID
@@ -83,10 +81,8 @@ services:
       # not read at runtime - they're set on this build step, not as plain
       # runtime env vars.
       #
-      # The API service's predictable *.onrender.com URL. Update this if/when
-      # a custom domain replaces it.
       - key: EXPO_PUBLIC_API_URL
-        value: https://oft-api.onrender.com
+        value: https://api.oft.io
       # Entered manually in Render's dashboard once connected (Phase A) -
       # the same Google OAuth client id, Maps API key, and Map ID already
       # used in local dev.

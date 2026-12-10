@@ -38,9 +38,9 @@ Platform: **Render**, chosen so deploys need no ongoing intervention from either
 
   One account covers all three pieces (API, static web, Postgres) via a single `render.yaml` Blueprint - replaces what would otherwise be separate sign-ups for a host and a database provider.
 
-- [ ] Confirm or purchase the `oft.io` domain, with DNS access ready
+- [x] Confirm or purchase the `oft.io` domain, with DNS access ready
 
-  No production domain is referenced anywhere in the codebase yet - confirm you already own it, or it needs purchasing (`.io` domains typically run $30-60/year). Not needed for the first deploy (Render provides working `*.onrender.com` URLs immediately) - only for pointing the real domain at it afterward.
+  Done - `oft.io` (web) and `api.oft.io` (API) are set up in DNS and pointed at their Render services. `render.yaml`'s `ALLOWED_ORIGINS`/`EXPO_PUBLIC_API_URL` updated to reference them instead of the `*.onrender.com` URLs.
 
 - [ ] Enter the Google OAuth client id and Maps API key/Map ID into Render's dashboard (one-time)
 
