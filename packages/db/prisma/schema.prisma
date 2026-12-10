@@ -76,12 +76,17 @@ model ExternalLink {
 // Votes and Comments attach here, not to the bare Location, so the same
 // physical place can carry a different score/comments per Community.
 model Listing {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   locationId  String
   communityId String
   createdById String
-  score       Float    @default(0)
-  createdAt   DateTime @default(now())
+  score       Float     @default(0)
+  createdAt   DateTime  @default(now())
+  // Soft delete (Q3 follow-up): a submitter removing their own Listing - or
+  // a Moderator removing it - tombstones it rather than hard-deleting, so
+  // its Votes/Comments/history survive. Normal reads filter deletedAt: null
+  // (see listing.ts's listByCommunity, moderation.ts's review, search.ts).
+  deletedAt   DateTime?
 
   location  Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
   community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)

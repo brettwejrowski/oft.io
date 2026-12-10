@@ -20,7 +20,7 @@ export const commentRouter = router({
     .output(commentSchema)
     .mutation(async ({ input, ctx }) => {
       const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
-      if (!listing) {
+      if (!listing || listing.deletedAt) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found" });
       }
       const comment = await prisma.comment.create({

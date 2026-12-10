@@ -65,6 +65,7 @@ export default function AddLocationModal({
   const [suggestions, setSuggestions] = useState<GooglePlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [confirming, setConfirming] = useState<GooglePlaceResult | null>(null);
+  const [confirmName, setConfirmName] = useState("");
 
   // Manual-entry path state (also used, pre-filled, after a map pick). Lat/
   // lng are never shown as fields - they're always either the tapped map
@@ -85,6 +86,7 @@ export default function AddLocationModal({
     setQuery("");
     setSuggestions([]);
     setConfirming(null);
+    setConfirmName("");
     setName("");
     setAddress("");
     setLat("");
@@ -131,6 +133,7 @@ export default function AddLocationModal({
     setQuery("");
     setSuggestions([]);
     setConfirming(null);
+    setConfirmName("");
     setName("");
     setAddress("");
     setGoogleMapsUri(null);
@@ -178,13 +181,14 @@ export default function AddLocationModal({
   }, [center]);
 
   const confirmSearchResult = useCallback(() => {
-    if (!confirming || selectedIds.length === 0) return;
+    const trimmedName = confirmName.trim();
+    if (!confirming || selectedIds.length === 0 || !trimmedName) return;
     setSubmitting(true);
     setError(null);
     trpc.location.create
       .mutate({
         placeId: confirming.id,
-        name: confirming.name,
+        name: trimmedName,
         address: confirming.address,
         lat: confirming.lat,
         lng: confirming.lng,
@@ -196,9 +200,10 @@ export default function AddLocationModal({
       })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
-  }, [confirming, selectedIds, close, onAdded]);
+  }, [confirming, confirmName, selectedIds, close, onAdded]);
 
   const canSubmitManual = name.trim() !== "" && lat.trim() !== "" && lng.trim() !== "" && selectedIds.length > 0;
+  const canSubmitSearch = confirmName.trim() !== "" && selectedIds.length > 0;
 
   const submitManual = useCallback(() => {
     const latNum = Number(lat);
@@ -244,7 +249,14 @@ export default function AddLocationModal({
           ) : mode === "search" ? (
             confirming ? (
               <>
-                <Text style={styles.title}>Add "{confirming.name}"?</Text>
+                <Text style={styles.title}>Add a place</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Name"
+                  placeholderTextColor={colors.ink300}
+                  value={confirmName}
+                  onChangeText={setConfirmName}
+                />
                 {confirming.address && <Text style={styles.address}>{confirming.address}</Text>}
                 {communityPicker}
                 {error && <Text style={styles.error}>{error}</Text>}
@@ -253,8 +265,8 @@ export default function AddLocationModal({
                     <Text style={styles.link}>Cancel</Text>
                   </Pressable>
                   <Pressable
-                    style={[styles.submit, selectedIds.length === 0 && styles.submitDisabled]}
-                    disabled={submitting || selectedIds.length === 0}
+                    style={[styles.submit, !canSubmitSearch && styles.submitDisabled]}
+                    disabled={submitting || !canSubmitSearch}
                     onPress={confirmSearchResult}
                   >
                     {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
@@ -281,7 +293,14 @@ export default function AddLocationModal({
                 {suggestions.length > 0 && (
                   <View style={styles.suggestions}>
                     {suggestions.map((s) => (
-                      <Pressable key={s.id} style={styles.suggestionRow} onPress={() => setConfirming(s)}>
+                      <Pressable
+                        key={s.id}
+                        style={styles.suggestionRow}
+                        onPress={() => {
+                          setConfirming(s);
+                          setConfirmName(s.name);
+                        }}
+                      >
                         <Text style={styles.suggestionName}>{s.name}</Text>
                         {s.address && (
                           <Text style={styles.suggestionAddress} numberOfLines={1}>

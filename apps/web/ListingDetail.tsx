@@ -19,6 +19,11 @@ export interface ListingDetailProps {
   user: PublicUser | null;
   onClose: () => void;
   onAuthChange: (user: PublicUser | null) => void;
+  // A real delete needs to drop the marker from whatever list/map state the
+  // parent page owns (unlike the name/address edit below, which is a
+  // deliberately local-only cosmetic change - see this component's own
+  // doc comment) - called after a successful delete, alongside onClose.
+  onListingDeleted: () => void;
 }
 
 type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
@@ -29,14 +34,25 @@ type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
 // threading (GLOSSARY.md). Voting/commenting require `user` - there's no
 // dedicated "get one listing" endpoint, so the score shown is whatever
 // App.tsx already had in its search results; a cast vote updates local
-// state only (not propagated back up to the map/list for this pass).
-export default function ListingDetail({ listing, user, onClose, onAuthChange }: ListingDetailProps) {
+// state only (not propagated back up to the map/list for this pass). An
+// edited name/address (submitter-only, see location.update) follows the
+// same pattern - displayName/displayAddress are this component's own local
+// copy, not propagated back up either. A delete is the one exception: it
+// really does need to disappear from the parent's list/map, so that goes
+// through onListingDeleted instead.
+export default function ListingDetail({ listing, user, onClose, onAuthChange, onListingDeleted }: ListingDetailProps) {
   const [comments, setComments] = useState<Comments>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentBody, setCommentBody] = useState("");
   const [posting, setPosting] = useState(false);
   const [myVote, setMyVote] = useState<1 | -1 | 0>(0);
   const [localScore, setLocalScore] = useState(0);
+  const [displayName, setDisplayName] = useState("");
+  const [displayAddress, setDisplayAddress] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
@@ -57,12 +73,49 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange }: 
     setCommentBody("");
     setMyVote(0);
     setLocalScore(listing.score);
+    setDisplayName(listing.location.name);
+    setDisplayAddress(listing.location.address);
+    setEditing(false);
     setError(null);
     refreshComments(listingId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listingId]);
 
   if (!listing) return null;
+
+  const isOwner = user?.id === listing.createdById;
+
+  const startEdit = () => {
+    setEditName(displayName);
+    setEditAddress(displayAddress ?? "");
+    setEditing(true);
+  };
+
+  const saveEdit = () => {
+    const trimmedName = editName.trim();
+    if (!trimmedName) return;
+    setSavingEdit(true);
+    setError(null);
+    trpc.location.update
+      .mutate({ locationId: listing.location.id, name: trimmedName, address: editAddress.trim() || null })
+      .then((updated) => {
+        setDisplayName(updated.name);
+        setDisplayAddress(updated.address);
+        setEditing(false);
+      })
+      .catch((err) => setError(String(err)))
+      .finally(() => setSavingEdit(false));
+  };
+
+  const deleteListing = () => {
+    trpc.listing.remove
+      .mutate({ listingId: listing.id })
+      .then(() => {
+        onListingDeleted();
+        onClose();
+      })
+      .catch((err) => setError(String(err)));
+  };
 
   const castVote = (value: 1 | -1) => {
     if (!user) {
@@ -100,12 +153,46 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange }: 
   return (
     <View style={styles.panel}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>{listing.location.name}</Text>
+        {editing ? (
+          <TextInput style={styles.editInput} value={editName} onChangeText={setEditName} placeholder="Name" placeholderTextColor={colors.ink300} />
+        ) : (
+          <Text style={styles.title}>{displayName}</Text>
+        )}
         <Pressable onPress={onClose} hitSlop={8}>
           <X size={18} weight="bold" color={colors.ink600} />
         </Pressable>
       </View>
-      {listing.location.address && <Text style={styles.address}>{listing.location.address}</Text>}
+      {editing ? (
+        <TextInput
+          style={[styles.editInput, styles.editInputSpacing]}
+          value={editAddress}
+          onChangeText={setEditAddress}
+          placeholder="Address (optional)"
+          placeholderTextColor={colors.ink300}
+        />
+      ) : (
+        displayAddress && <Text style={styles.address}>{displayAddress}</Text>
+      )}
+      {isOwner &&
+        (editing ? (
+          <View style={styles.editActionsRow}>
+            <Pressable onPress={() => setEditing(false)}>
+              <Text style={styles.link}>Cancel</Text>
+            </Pressable>
+            <Pressable onPress={saveEdit} disabled={savingEdit || !editName.trim()}>
+              <Text style={styles.link}>{savingEdit ? "Saving..." : "Save"}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.editActionsRow}>
+            <Pressable onPress={startEdit}>
+              <Text style={styles.link}>Edit</Text>
+            </Pressable>
+            <Pressable onPress={deleteListing}>
+              <Text style={styles.deleteLink}>Delete</Text>
+            </Pressable>
+          </View>
+        ))}
 
       <View style={styles.voteRow}>
         <View style={styles.voteStepperAnchor}>
@@ -208,6 +295,35 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.ink600,
     marginTop: spacing.xs,
+  },
+  editInput: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink900,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    outlineWidth: 0,
+  },
+  editInputSpacing: {
+    marginTop: spacing.xs,
+  },
+  editActionsRow: {
+    flexDirection: "row",
+    gap: spacing.md,
+    marginTop: spacing.xs,
+  },
+  link: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.brandTerracottaDeep,
+    fontSize: 13,
+  },
+  deleteLink: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.voteDown,
+    fontSize: 13,
   },
   voteRow: {
     flexDirection: "row",

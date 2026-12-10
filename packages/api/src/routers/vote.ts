@@ -14,7 +14,7 @@ export const voteRouter = router({
     .output(z.void())
     .mutation(async ({ input, ctx }) => {
       const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
-      if (!listing) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!listing || listing.deletedAt) throw new TRPCError({ code: "NOT_FOUND" });
 
       const existing = await prisma.vote.findUnique({
         where: { listingId_userId: { listingId: input.listingId, userId: ctx.user.id } },

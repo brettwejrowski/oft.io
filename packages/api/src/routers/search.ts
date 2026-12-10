@@ -50,7 +50,7 @@ export const searchRouter = router({
       }
 
       const listings = await prisma.listing.findMany({
-        where: { communityId: { in: communities.map((c) => c.id) } },
+        where: { communityId: { in: communities.map((c) => c.id) }, deletedAt: null },
         include: { location: { include: { externalLinks: true } } },
       });
 

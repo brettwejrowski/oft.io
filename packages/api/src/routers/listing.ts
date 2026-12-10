@@ -15,6 +15,7 @@ export const listingRouter = router({
       const listings = await prisma.listing.findMany({
         where: {
           communityId: input.communityId,
+          deletedAt: null,
           ...(input.bounds && {
             location: {
               lat: { lte: input.bounds.north, gte: input.bounds.south },
@@ -44,19 +45,24 @@ export const listingRouter = router({
     }),
 
   // After-the-fact moderation (Q3): any Moderator of the Listing's
-  // Community can remove it. The Location itself is untouched.
+  // Community can remove it - or, separately, the Listing's own submitter
+  // can remove their own submission. The Location itself is untouched. A
+  // soft delete (deletedAt tombstone, not an actual row delete) so Votes/
+  // Comments/history survive - normal reads filter deletedAt: null instead.
   remove: protectedProcedure
     .input(z.object({ listingId: z.string() }))
     .output(z.void())
     .mutation(async ({ input, ctx }) => {
       const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
       if (!listing) throw new TRPCError({ code: "NOT_FOUND" });
-      const isModerator = await prisma.moderator.findUnique({
-        where: { userId_communityId: { userId: ctx.user.id, communityId: listing.communityId } },
-      });
-      if (!isModerator) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Not a moderator of this community" });
+      if (listing.createdById !== ctx.user.id) {
+        const isModerator = await prisma.moderator.findUnique({
+          where: { userId_communityId: { userId: ctx.user.id, communityId: listing.communityId } },
+        });
+        if (!isModerator) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Not a moderator of this community" });
+        }
       }
-      await prisma.listing.delete({ where: { id: input.listingId } });
+      await prisma.listing.update({ where: { id: input.listingId }, data: { deletedAt: new Date() } });
     }),
 });

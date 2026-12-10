@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../trpc.js";
 import { locationSchema, listingSchema } from "../schemas.js";
@@ -76,7 +77,29 @@ export const locationRouter = router({
           const existing = await prisma.listing.findUnique({
             where: { locationId_communityId: { locationId: location.id, communityId } },
           });
-          if (existing) return existing;
+          if (existing) {
+            if (!existing.deletedAt) return existing;
+
+            // The unique (location, community) key is occupied by a
+            // tombstoned Listing (see listing.remove's soft delete) -
+            // silently returning it would report success while the
+            // "listing" stays invisible on every read path forever.
+            // Reactivate it instead. Its old Votes/Comments were never
+            // deleted, so recompute score as the real sum of all
+            // surviving Votes rather than resetting to a bare 1 - and
+            // upsert (not create) this caller's own Vote in case they'd
+            // already voted on it before it was deleted.
+            await prisma.vote.upsert({
+              where: { listingId_userId: { listingId: existing.id, userId: ctx.user.id } },
+              create: { listingId: existing.id, userId: ctx.user.id, value: 1 },
+              update: { value: 1 },
+            });
+            const agg = await prisma.vote.aggregate({ where: { listingId: existing.id }, _sum: { value: true } });
+            return prisma.listing.update({
+              where: { id: existing.id },
+              data: { deletedAt: null, createdById: ctx.user.id, score: agg._sum.value ?? 0 },
+            });
+          }
 
           const listing = await prisma.listing.create({
             data: { locationId: location.id, communityId, createdById: ctx.user.id, score: 1 },
@@ -87,5 +110,32 @@ export const locationRouter = router({
       );
 
       return { location: serializeLocation(location), listings: listings.map(serializeListing) };
+    }),
+
+  // Editing a Location's name/address after submission (not available to
+  // moderators - see ListingDetail.tsx) - restricted to a "submitter": the
+  // caller must be the createdById of at least one Listing pointing at this
+  // Location, since Location itself has no owner field (it can be listed
+  // into multiple Communities by different users, each as its own Listing).
+  update: protectedProcedure
+    .input(z.object({ locationId: z.string(), name: z.string(), address: z.string().nullable() }))
+    .output(locationSchema)
+    .mutation(async ({ input, ctx }) => {
+      const location = await prisma.location.findUnique({ where: { id: input.locationId } });
+      if (!location) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Location not found" });
+      }
+      const ownListing = await prisma.listing.findFirst({
+        where: { locationId: input.locationId, createdById: ctx.user.id },
+      });
+      if (!ownListing) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Not the submitter of this location" });
+      }
+      const updated = await prisma.location.update({
+        where: { id: input.locationId },
+        data: { name: input.name, address: input.address },
+        include: { externalLinks: true },
+      });
+      return serializeLocation(updated);
     }),
 });

@@ -26,8 +26,8 @@ function slugify(name: string): string {
 // periodic batch job - this is a live equivalent for dev purposes.
 async function relatedness(a: string, b: string): Promise<number> {
   const [listingsA, listingsB] = await Promise.all([
-    prisma.listing.findMany({ where: { communityId: a }, select: { locationId: true } }),
-    prisma.listing.findMany({ where: { communityId: b }, select: { locationId: true } }),
+    prisma.listing.findMany({ where: { communityId: a, deletedAt: null }, select: { locationId: true } }),
+    prisma.listing.findMany({ where: { communityId: b, deletedAt: null }, select: { locationId: true } }),
   ]);
   const setA = new Set(listingsA.map((l) => l.locationId));
   const setB = new Set(listingsB.map((l) => l.locationId));

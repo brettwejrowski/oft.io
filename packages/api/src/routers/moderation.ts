@@ -29,12 +29,12 @@ export const moderationRouter = router({
 
       const [listings, comments] = await Promise.all([
         prisma.listing.findMany({
-          where: { communityId: input.communityId },
+          where: { communityId: input.communityId, deletedAt: null },
           include: { location: { include: { externalLinks: true } }, createdBy: true },
           orderBy: { createdAt: "desc" },
         }),
         prisma.comment.findMany({
-          where: { listing: { communityId: input.communityId } },
+          where: { listing: { communityId: input.communityId, deletedAt: null } },
           include: {
             user: true,
             listing: { include: { location: { include: { externalLinks: true } } } },

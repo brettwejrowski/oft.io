@@ -382,7 +382,13 @@ export default function CommunityScreen() {
         onAuthChange={setUser}
         moderator={community && isModerator ? { communityName: community.name, onOpenModerate: openModerate, onOpenMerge: openMerge } : undefined}
       />
-      <ListingDetail listing={selectedListing} user={user} onClose={() => setSelectedListing(null)} onAuthChange={setUser} />
+      <ListingDetail
+        listing={selectedListing}
+        user={user}
+        onClose={() => setSelectedListing(null)}
+        onAuthChange={setUser}
+        onListingDeleted={refresh}
+      />
       {community && (
         <SearchResultDetail
           result={searchResultPreview}
