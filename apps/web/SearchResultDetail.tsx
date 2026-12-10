@@ -146,11 +146,13 @@ export default function SearchResultDetail({
           {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
         </Pressable>
       ) : (
-        <Pressable onPress={() => setLoginPromptVisible(true)}>
-          <Text style={styles.loginHint}>Log in to add it</Text>
-        </Pressable>
+        <View style={styles.loginAnchor}>
+          <Pressable onPress={() => setLoginPromptVisible(true)}>
+            <Text style={styles.loginHint}>Log in to add it</Text>
+          </Pressable>
+          <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+        </View>
       )}
-      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }
@@ -247,5 +249,9 @@ const styles = StyleSheet.create({
     color: colors.ink300,
     fontSize: 12,
     marginTop: spacing.lg,
+  },
+  loginAnchor: {
+    position: "relative",
+    alignSelf: "flex-start",
   },
 });

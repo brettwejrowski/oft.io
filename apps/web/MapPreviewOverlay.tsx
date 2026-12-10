@@ -130,32 +130,32 @@ export default function MapPreviewOverlay({
     };
 
     return (
-      <>
-        <View style={styles.card}>
-          <View style={styles.headerRow}>
-            <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
-              <Text style={styles.name}>{result.name}</Text>
+      <View style={styles.card}>
+        <View style={styles.headerRow}>
+          <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+            <Text style={styles.name}>{result.name}</Text>
+          </Pressable>
+          <Pressable onPress={onClose} hitSlop={8}>
+            <X size={18} weight="bold" color={colors.ink600} />
+          </Pressable>
+        </View>
+        {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
+        {result.address && <Text style={styles.address}>{result.address}</Text>}
+        {error && <Text style={styles.error}>{error}</Text>}
+        {communityId &&
+          (user ? (
+            <Pressable style={[styles.submit, submitting && styles.submitDisabled]} onPress={add} disabled={submitting}>
+              {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add to {communityName}</Text>}
             </Pressable>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <X size={18} weight="bold" color={colors.ink600} />
-            </Pressable>
-          </View>
-          {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
-          {result.address && <Text style={styles.address}>{result.address}</Text>}
-          {error && <Text style={styles.error}>{error}</Text>}
-          {communityId &&
-            (user ? (
-              <Pressable style={[styles.submit, submitting && styles.submitDisabled]} onPress={add} disabled={submitting}>
-                {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add to {communityName}</Text>}
-              </Pressable>
-            ) : (
+          ) : (
+            <View style={styles.loginAnchor}>
               <Pressable onPress={() => setLoginPromptVisible(true)}>
                 <Text style={styles.loginHint}>Log in to add it</Text>
               </Pressable>
-            ))}
-        </View>
-        <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
-      </>
+              <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+            </View>
+          ))}
+      </View>
     );
   }
 
@@ -177,19 +177,19 @@ export default function MapPreviewOverlay({
   };
 
   return (
-    <>
-      <View style={styles.card}>
-        <View style={styles.headerRow}>
-          <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
-            <Text style={styles.name}>{listing!.location.name}</Text>
-          </Pressable>
-          <Pressable onPress={onClose} hitSlop={8}>
-            <X size={18} weight="bold" color={colors.ink600} />
-          </Pressable>
-        </View>
-        {listingPhotoUrl && <Image source={{ uri: listingPhotoUrl }} style={styles.photo} />}
-        {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
-        <View style={styles.row}>
+    <View style={styles.card}>
+      <View style={styles.headerRow}>
+        <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+          <Text style={styles.name}>{listing!.location.name}</Text>
+        </Pressable>
+        <Pressable onPress={onClose} hitSlop={8}>
+          <X size={18} weight="bold" color={colors.ink600} />
+        </Pressable>
+      </View>
+      {listingPhotoUrl && <Image source={{ uri: listingPhotoUrl }} style={styles.photo} />}
+      {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
+      <View style={styles.row}>
+        <View style={styles.voteStepperAnchor}>
           <View style={styles.voteStepper}>
             <Pressable style={styles.voteButton} onPress={() => castVote(1)}>
               <CaretUp size={14} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
@@ -199,14 +199,14 @@ export default function MapPreviewOverlay({
               <CaretDown size={14} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
             </Pressable>
           </View>
-          <Pressable style={styles.commentCount} onPress={onOpenDetail}>
-            <ChatCircle size={14} weight="bold" color={colors.ink600} />
-            <Text style={styles.commentCountText}>{commentCount ?? "…"}</Text>
-          </Pressable>
+          <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
         </View>
+        <Pressable style={styles.commentCount} onPress={onOpenDetail}>
+          <ChatCircle size={14} weight="bold" color={colors.ink600} />
+          <Text style={styles.commentCountText}>{commentCount ?? "…"}</Text>
+        </Pressable>
       </View>
-      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
-    </>
+    </View>
   );
 }
 
@@ -275,11 +275,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: spacing.sm,
   },
+  loginAnchor: {
+    position: "relative",
+    alignSelf: "flex-start",
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginTop: spacing.sm,
+  },
+  voteStepperAnchor: {
+    position: "relative",
   },
   voteStepper: {
     flexDirection: "row",

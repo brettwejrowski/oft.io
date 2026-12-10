@@ -139,7 +139,13 @@ export default function CreateMenu({
         pickedCoords={pickedCoords}
         onRequestPickOnMap={onRequestPickOnMap}
       />
-      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
+      <LoginPrompt
+        visible={loginPromptVisible}
+        onClose={() => setLoginPromptVisible(false)}
+        onAuthChange={onAuthChange}
+        align={menuAlign}
+        placement={menuPlacement}
+      />
     </View>
   );
 }

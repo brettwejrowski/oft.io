@@ -108,20 +108,23 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange }: 
       {listing.location.address && <Text style={styles.address}>{listing.location.address}</Text>}
 
       <View style={styles.voteRow}>
-        <View style={styles.voteStepper}>
-          <Pressable
-            style={[styles.voteButton, myVote === 1 && styles.voteButtonUpActive]}
-            onPress={() => castVote(1)}
-          >
-            <CaretUp size={16} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
-          </Pressable>
-          <Text style={styles.score}>{localScore}</Text>
-          <Pressable
-            style={[styles.voteButton, myVote === -1 && styles.voteButtonDownActive]}
-            onPress={() => castVote(-1)}
-          >
-            <CaretDown size={16} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
-          </Pressable>
+        <View style={styles.voteStepperAnchor}>
+          <View style={styles.voteStepper}>
+            <Pressable
+              style={[styles.voteButton, myVote === 1 && styles.voteButtonUpActive]}
+              onPress={() => castVote(1)}
+            >
+              <CaretUp size={16} weight="bold" color={myVote === 1 ? colors.voteUp : colors.ink300} />
+            </Pressable>
+            <Text style={styles.score}>{localScore}</Text>
+            <Pressable
+              style={[styles.voteButton, myVote === -1 && styles.voteButtonDownActive]}
+              onPress={() => castVote(-1)}
+            >
+              <CaretDown size={16} weight="bold" color={myVote === -1 ? colors.voteDown : colors.ink300} />
+            </Pressable>
+          </View>
+          <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
         </View>
       </View>
 
@@ -157,7 +160,6 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange }: 
           <Text style={styles.submitButtonText}>{posting ? "..." : "Post"}</Text>
         </Pressable>
       </View>
-      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }
@@ -212,6 +214,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: spacing.md,
     gap: spacing.sm,
+  },
+  voteStepperAnchor: {
+    position: "relative",
   },
   voteStepper: {
     flexDirection: "row",

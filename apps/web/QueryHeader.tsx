@@ -218,9 +218,17 @@ export default function QueryHeader({
 
         {loading && <ActivityIndicator size="small" color={colors.brandTerracotta} />}
         {!user && (
-          <Pressable onPress={() => setLoginPromptVisible(true)} hitSlop={8}>
-            <Text style={styles.loginLink}>Log in</Text>
-          </Pressable>
+          <View style={styles.loginAnchor}>
+            <Pressable onPress={() => setLoginPromptVisible(true)} hitSlop={8}>
+              <Text style={styles.loginLink}>Log in</Text>
+            </Pressable>
+            <LoginPrompt
+              visible={loginPromptVisible}
+              onClose={() => setLoginPromptVisible(false)}
+              onAuthChange={onAuthChange}
+              align="right"
+            />
+          </View>
         )}
         <CreateMenu
           communities={communities}
@@ -252,7 +260,6 @@ export default function QueryHeader({
         onClose={() => setCreateVisible(false)}
         onCreated={handleCreated}
       />
-      <LoginPrompt visible={loginPromptVisible} onClose={() => setLoginPromptVisible(false)} onAuthChange={onAuthChange} />
     </View>
   );
 }
@@ -357,6 +364,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     fontSize: 14,
     color: colors.brandTerracottaDeep,
+  },
+  loginAnchor: {
+    position: "relative",
   },
   createPromptRow: {
     flexDirection: "row",
