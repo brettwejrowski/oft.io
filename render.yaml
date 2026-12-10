@@ -76,6 +76,20 @@ services:
       - path: /*
         name: Cross-Origin-Opener-Policy
         value: same-origin-allow-popups
+    # Expo Router's web output here is "single" (the default - app.json
+    # sets no web.output), so `expo export` produces exactly one
+    # dist/index.html; every route (e.g. /dive-bars) is handled by
+    # client-side routing once that one file loads, not by its own
+    # physical HTML file. Without this rewrite, a hard refresh or a
+    # direct link to any route other than / hits Render's static file
+    # server looking for a file that doesn't exist and 404s - this tells
+    # it to serve index.html for every unmatched path instead, letting
+    # expo-router take over from there as it already does for in-app
+    # navigation.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
     envVars:
       # EXPO_PUBLIC_* vars are inlined into the static bundle at build time,
       # not read at runtime - they're set on this build step, not as plain
