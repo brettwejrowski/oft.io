@@ -11,7 +11,7 @@ Not a design doc or a backlog of ideas without a schedule — those belong in `d
 
 ## In Progress
 
-_Nothing in progress._
+- **`LoginPrompt` becomes a non-blocking anchored popover instead of a centered modal with a dimming backdrop** — two explicit tweaks: (1) position it next to whichever "log in" trigger opened it, not centered on screen; (2) remove the backdrop entirely so the map (and whatever else is behind it) stays interactive while it's open - no full-viewport click-catcher at all, not even an invisible one (stronger than `CreateMenu`'s own popover, which still uses one). Needs: `LoginPrompt.tsx` rewritten from a `Modal` to a small absolutely-positioned `View` (mirroring `CreateMenu`'s existing `menu`/`menuBelow` popover styling) with its own explicit close "x" (no backdrop to tap-outside-to-close anymore); each of its 6 call sites (`QueryHeader`, `CreateMenu` - already correctly anchored via its existing `position:"relative"` wrapper, no change expected there, `MapPreviewOverlay` x2 branches, `SearchResultDetail`, `ListingDetail`) needs its specific trigger wrapped in its own local `position:"relative"` container so the popover anchors directly beneath that trigger rather than floating in whatever default spot it happened to render. `ListingDetail` has two different trigger areas (the vote stepper, the comment "Post" button) sharing one prompt instance - anchor near the vote stepper as the more prominent one, a deliberate simplification, not an oversight. `MapPreviewOverlay` sits inside a Google Maps `InfoWindow`, which may clip an absolutely-positioned overflow child - worker to verify live and adapt (e.g. render inline instead there specifically) if clipping is actually observed, not assumed.
 
 ## In Review
 
