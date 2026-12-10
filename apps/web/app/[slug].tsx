@@ -15,7 +15,7 @@ import QueryHeader from "../QueryHeader";
 import SearchMapBar from "../SearchMapBar";
 import { fetchPlaceDetails, type GooglePlaceResult } from "../places";
 import { fuzzyMatchCommunity } from "../queryHighlight";
-import { recordRecent } from "../recentHistory";
+import { recordRecent, recordRecentCommunityId } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
@@ -79,6 +79,7 @@ export default function CommunityScreen() {
         setCommunity(found);
         setQuery(found.name);
         recordRecent(found.name, `/${found.slug}`);
+        recordRecentCommunityId(found.id);
         return trpc.listing.listByCommunity.query({ communityId: found.id });
       })
       .then((l) => setListings(l ?? []))
@@ -272,6 +273,16 @@ export default function CommunityScreen() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
+  // A blank-map click closes whatever sidebar/preview is open - by
+  // construction only one of these three is ever non-null at once (see
+  // the comment on MapView's selectedListingId prop above), so clearing
+  // all three unconditionally is safe.
+  const handleBackgroundClick = useCallback(() => {
+    setSelectedListing(null);
+    setPreviewTarget(null);
+    setSearchResultPreview(null);
+  }, []);
+
   // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
   // resolves it and opens the same preview overlay a marker click would
   // (listing variant if it's already a saved Listing, unsaved variant
@@ -359,6 +370,7 @@ export default function CommunityScreen() {
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
+          onBackgroundClick={handleBackgroundClick}
           panTo={panTo}
           onBoundsChanged={setMapBounds}
           previewTarget={previewTarget}
@@ -388,6 +400,7 @@ export default function CommunityScreen() {
         onClose={() => setSelectedListing(null)}
         onAuthChange={setUser}
         onListingDeleted={refresh}
+        communities={allCommunities}
       />
       {community && (
         <SearchResultDetail

@@ -591,6 +591,7 @@ export default function MapView({
   onMarkerPress,
   onMapPress,
   onPlaceClick,
+  onBackgroundClick,
   interactive = true,
   faded = false,
   panTo,
@@ -666,13 +667,15 @@ export default function MapView({
                   }
                   // Not in a "pick a location" mode - a POI click still
                   // shouldn't fall through to Google's own default info
-                  // window (see onPlaceClick's doc comment); a blank-map
-                  // click with nothing listening for it is a no-op, same
-                  // as before.
+                  // window (see onPlaceClick's doc comment).
                   if (e.detail.placeId && onPlaceClick) {
                     e.stop();
                     onPlaceClick(e.detail.placeId, e.detail.latLng);
+                    return;
                   }
+                  // A blank-map click - close whatever sidebar/preview is
+                  // currently open, same as its own close button would.
+                  if (!e.detail.placeId) onBackgroundClick?.();
                 }
               : undefined
           }

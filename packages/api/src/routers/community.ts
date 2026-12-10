@@ -121,6 +121,17 @@ export const communityRouter = router({
       return mod !== null;
     }),
 
+  // Bulk version of isModerator above - every community the caller
+  // moderates, in one call, for sorting "Add to communities" pill lists
+  // (ListingDetail.tsx) by moderated-first rather than checking one
+  // community at a time.
+  myModeratedIds: protectedProcedure
+    .output(z.array(z.string()))
+    .query(async ({ ctx }) => {
+      const mods = await prisma.moderator.findMany({ where: { userId: ctx.user.id } });
+      return mods.map((m) => m.communityId);
+    }),
+
   // Folds "from" into "to": every Listing moves over (merging with any
   // existing Listing for the same Location so Votes/Comments don't end up
   // split across duplicates), then "from" itself is deleted. Authorization

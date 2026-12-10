@@ -119,6 +119,13 @@ export default function Search() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
+  // A blank-map click closes whatever listing detail is open - this page's
+  // own, simpler equivalent of [slug].tsx's handleBackgroundClick (no
+  // preview-target concept here).
+  const handleBackgroundClick = useCallback(() => {
+    setSelectedListing(null);
+  }, []);
+
   // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
   // feeds the same pickedCoords the header's own "pick a spot on the map"
   // flow uses, so its AddLocationModal pops open already resolving that
@@ -153,6 +160,7 @@ export default function Search() {
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
+          onBackgroundClick={handleBackgroundClick}
         />
       </View>
 
@@ -166,6 +174,7 @@ export default function Search() {
         onClose={() => setSelectedListing(null)}
         onAuthChange={setUser}
         onListingDeleted={runSearch}
+        communities={allCommunities}
       />
 
       <QueryHeader

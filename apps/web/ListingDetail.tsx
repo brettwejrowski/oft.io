@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CaretDown, CaretUp, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import LoginPrompt from "./LoginPrompt";
+import CommunityPill from "./CommunityPill";
+import type { AddLocationModalCommunity } from "./AddLocationModal";
+import { getRecentCommunityIds } from "./recentHistory";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Clears the floating QueryHeader, plus a bit of breathing room - the
@@ -24,6 +27,10 @@ export interface ListingDetailProps {
   // deliberately local-only cosmetic change - see this component's own
   // doc comment) - called after a successful delete, alongside onClose.
   onListingDeleted: () => void;
+  // The full catalog for "Add to communities" below - same list, same
+  // shape, as what's already threaded into CreateMenu/AddLocationModal as
+  // `communities` from app/[slug].tsx and app/search.tsx.
+  communities: AddLocationModalCommunity[];
 }
 
 type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
@@ -37,10 +44,14 @@ type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
 // state only (not propagated back up to the map/list for this pass). An
 // edited name/address (submitter-only, see location.update) follows the
 // same pattern - displayName/displayAddress are this component's own local
-// copy, not propagated back up either. A delete is the one exception: it
-// really does need to disappear from the parent's list/map, so that goes
-// through onListingDeleted instead.
-export default function ListingDetail({ listing, user, onClose, onAuthChange, onListingDeleted }: ListingDetailProps) {
+// copy, not propagated back up either. "Add to communities" follows the
+// same local-only pattern too: once a pending add actually saves (via the
+// existing listing.addToCommunity mutation), it's just folded into this
+// component's own addedCommunityIds, not propagated up into the parent's
+// map/listing state. A delete is the one exception: it really does need
+// to disappear from the parent's list/map, so that goes through
+// onListingDeleted instead.
+export default function ListingDetail({ listing, user, onClose, onAuthChange, onListingDeleted, communities }: ListingDetailProps) {
   const [comments, setComments] = useState<Comments>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentBody, setCommentBody] = useState("");
@@ -55,6 +66,20 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
   const [savingEdit, setSavingEdit] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
+
+  // "Add to communities" (see this component's own doc comment above).
+  // addedCommunityIds is this Location's current live memberships
+  // (location.communityIds, refetched per listing below); pendingAddIds is
+  // the local, not-yet-saved toggle selection, cleared once saveCommunities
+  // resolves and folded into addedCommunityIds instead.
+  const [addCommunitiesOpen, setAddCommunitiesOpen] = useState(false);
+  const [communitiesLoginPromptVisible, setCommunitiesLoginPromptVisible] = useState(false);
+  const [communitySearch, setCommunitySearch] = useState("");
+  const [addedCommunityIds, setAddedCommunityIds] = useState<string[]>([]);
+  const [pendingAddIds, setPendingAddIds] = useState<string[]>([]);
+  const [moderatedCommunityIds, setModeratedCommunityIds] = useState<string[]>([]);
+  const [savingCommunities, setSavingCommunities] = useState(false);
+  const [communitiesError, setCommunitiesError] = useState<string | null>(null);
 
   const listingId = listing?.id ?? null;
 
@@ -78,8 +103,31 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
     setEditing(false);
     setError(null);
     refreshComments(listingId);
+    setAddCommunitiesOpen(false);
+    setCommunitySearch("");
+    setPendingAddIds([]);
+    setCommunitiesError(null);
+    setAddedCommunityIds([]);
+    trpc.location.communityIds
+      .query({ locationId: listing.location.id })
+      .then(setAddedCommunityIds)
+      .catch(() => setAddedCommunityIds([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listingId]);
+
+  // Which communities the current user moderates - feeds the pill sort's
+  // tier (b) (see the sort below). Only fetchable while logged in
+  // (protectedProcedure); logged out just means that tier is empty.
+  useEffect(() => {
+    if (!user) {
+      setModeratedCommunityIds([]);
+      return;
+    }
+    trpc.community.myModeratedIds
+      .query()
+      .then(setModeratedCommunityIds)
+      .catch(() => setModeratedCommunityIds([]));
+  }, [user]);
 
   if (!listing) return null;
 
@@ -133,6 +181,50 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
       .catch((err) => setError(String(err)));
   };
 
+  const toggleCommunity = (communityId: string) => {
+    if (!user) {
+      setCommunitiesLoginPromptVisible(true);
+      return;
+    }
+    setPendingAddIds((ids) => (ids.includes(communityId) ? ids.filter((id) => id !== communityId) : [...ids, communityId]));
+  };
+
+  const saveCommunities = () => {
+    if (pendingAddIds.length === 0) return;
+    setSavingCommunities(true);
+    setCommunitiesError(null);
+    Promise.all(
+      pendingAddIds.map((communityId) => trpc.listing.addToCommunity.mutate({ locationId: listing.location.id, communityId })),
+    )
+      .then(() => {
+        setAddedCommunityIds((ids) => [...ids, ...pendingAddIds]);
+        setPendingAddIds([]);
+      })
+      .catch((err) => setCommunitiesError(String(err)))
+      .finally(() => setSavingCommunities(false));
+  };
+
+  // Three stable tiers, each in its own pass over the full `communities`
+  // list so later tiers naturally skip anything an earlier tier already
+  // claimed (see this feature's own spec: no community in more than one
+  // tier, order preserved within each). (a) is ordered by recency itself
+  // (getRecentCommunityIds() is already most-recent-first), not by
+  // `communities`' own order.
+  const recentCommunityIds = getRecentCommunityIds();
+  const recentTier = recentCommunityIds
+    .map((id) => communities.find((c) => c.id === id))
+    .filter((c): c is AddLocationModalCommunity => Boolean(c));
+  const recentTierIds = new Set(recentTier.map((c) => c.id));
+  const moderatedTier = communities.filter((c) => !recentTierIds.has(c.id) && moderatedCommunityIds.includes(c.id));
+  const moderatedTierIds = new Set(moderatedTier.map((c) => c.id));
+  const restTier = communities.filter((c) => !recentTierIds.has(c.id) && !moderatedTierIds.has(c.id));
+  const sortedCommunities = [...recentTier, ...moderatedTier, ...restTier];
+
+  const communitySearchQuery = communitySearch.trim().toLowerCase();
+  const filteredCommunities = communitySearchQuery
+    ? sortedCommunities.filter((c) => c.name.toLowerCase().includes(communitySearchQuery))
+    : sortedCommunities;
+
   const submitComment = () => {
     if (!user) {
       setLoginPromptVisible(true);
@@ -173,6 +265,66 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
       ) : (
         displayAddress && <Text style={styles.address}>{displayAddress}</Text>
       )}
+
+      <View style={styles.communitiesAnchor}>
+        <Pressable
+          onPress={() => {
+            if (!user) {
+              setCommunitiesLoginPromptVisible(true);
+              return;
+            }
+            setAddCommunitiesOpen((open) => !open);
+          }}
+        >
+          <Text style={styles.link}>+ Add to communities</Text>
+        </Pressable>
+        {addCommunitiesOpen && (
+          <>
+            <Pressable style={styles.backdrop} onPress={() => setAddCommunitiesOpen(false)} />
+            <View style={styles.communitiesPopover}>
+              <TextInput
+                style={styles.communitiesSearchInput}
+                placeholder="Search communities..."
+                placeholderTextColor={colors.ink300}
+                value={communitySearch}
+                onChangeText={setCommunitySearch}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <ScrollView style={styles.communitiesPillScroll}>
+                <View style={styles.communityRow}>
+                  {filteredCommunities.map((c) => {
+                    const alreadyAdded = addedCommunityIds.includes(c.id);
+                    const pending = pendingAddIds.includes(c.id);
+                    return (
+                      <CommunityPill
+                        key={c.id}
+                        name={c.name}
+                        selected={alreadyAdded || pending}
+                        onPress={alreadyAdded ? undefined : () => toggleCommunity(c.id)}
+                      />
+                    );
+                  })}
+                </View>
+              </ScrollView>
+              {communitiesError && <Text style={styles.error}>{communitiesError}</Text>}
+              <Pressable
+                style={[styles.submitButton, (pendingAddIds.length === 0 || savingCommunities) && styles.submitButtonDisabled]}
+                onPress={saveCommunities}
+                disabled={pendingAddIds.length === 0 || savingCommunities}
+              >
+                <Text style={styles.submitButtonText}>{savingCommunities ? "..." : "Add"}</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
+        <LoginPrompt
+          visible={communitiesLoginPromptVisible}
+          onClose={() => setCommunitiesLoginPromptVisible(false)}
+          onAuthChange={onAuthChange}
+        />
+      </View>
+
       {isOwner &&
         (editing ? (
           <View style={styles.editActionsRow}>
@@ -217,20 +369,9 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
 
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <Text style={styles.sectionHeading}>Comments</Text>
-      {commentsLoading ? (
-        <ActivityIndicator color={colors.brandTerracotta} />
-      ) : (
-        <ScrollView style={styles.commentsList}>
-          {comments.length === 0 && <Text style={styles.meta}>No comments yet.</Text>}
-          {comments.map((c) => (
-            <View key={c.id} style={styles.commentRow}>
-              <Text style={styles.commentText}>{c.body}</Text>
-            </View>
-          ))}
-        </ScrollView>
-      )}
-
+      {/* Sits right after the vote row, not below the comments list below
+          it - adding a comment shouldn't require scrolling past the whole
+          list first. */}
       <View style={styles.commentForm}>
         <TextInput
           style={styles.commentInput}
@@ -247,6 +388,20 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
           <Text style={styles.submitButtonText}>{posting ? "..." : "Post"}</Text>
         </Pressable>
       </View>
+
+      <Text style={styles.sectionHeading}>Comments</Text>
+      {commentsLoading ? (
+        <ActivityIndicator color={colors.brandTerracotta} />
+      ) : (
+        <ScrollView style={styles.commentsList}>
+          {comments.length === 0 && <Text style={styles.meta}>No comments yet.</Text>}
+          {comments.map((c) => (
+            <View key={c.id} style={styles.commentRow}>
+              <Text style={styles.commentText}>{c.body}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -324,6 +479,72 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     color: colors.voteDown,
     fontSize: 13,
+  },
+  // Anchors "Add to communities" (same position:"relative" + absolute
+  // popover convention as LoginPrompt/CreateMenu) - alignSelf keeps the
+  // anchor only as wide as the trigger text, same as those two.
+  communitiesAnchor: {
+    position: "relative",
+    alignSelf: "flex-start",
+    marginTop: spacing.sm,
+    // Without its own zIndex, this box's later siblings (the vote row,
+    // the comment form - now immediately below it) paint over its
+    // absolutely-positioned popover despite the popover's own zIndex:20:
+    // that 20 only wins locally among communitiesAnchor's own children,
+    // since position:"relative" alone doesn't lift this whole box above
+    // later DOM siblings at the panel level - confirmed live (the popover
+    // was visible but its pills were unclickable, intercepted by the
+    // comment input painted on top of them).
+    zIndex: 20,
+  },
+  // `fixed` (web-only; falls back to absolute on native) covers the whole
+  // viewport so a click anywhere outside the popover closes it - same
+  // reasoning as CreateMenu's own backdrop.
+  backdrop: {
+    ...Platform.select({
+      web: { position: "fixed", top: 0, left: 0, right: 0, bottom: 0 },
+      default: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+    }),
+    zIndex: 10,
+  },
+  communitiesPopover: {
+    position: "absolute",
+    top: "100%",
+    left: 0,
+    marginTop: spacing.xs,
+    zIndex: 20,
+    width: 300,
+    maxHeight: 280,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    padding: spacing.md,
+    gap: spacing.sm,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  communitiesSearchInput: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink900,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    outlineWidth: 0,
+  },
+  communitiesPillScroll: {
+    maxHeight: 160,
+  },
+  communityRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
   },
   voteRow: {
     flexDirection: "row",

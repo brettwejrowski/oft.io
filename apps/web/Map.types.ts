@@ -83,6 +83,11 @@ export interface MapViewProps {
   // with the caller's own "add this as a location" UI instead. Web only;
   // react-native-maps has no equivalent concept of a tappable POI icon.
   onPlaceClick?: (placeId: string, latLng: { lat: number; lng: number }) => void;
+  // Fires on a click on the map's blank background - not in onMapPress's
+  // "pick a location" mode, and not on a POI icon (onPlaceClick). Used to
+  // close whatever sidebar/preview is currently open, same as clicking its
+  // own close button would.
+  onBackgroundClick?: () => void;
   // false disables pan/zoom/click - used for the home page's decorative
   // backdrop map, which isn't meant to be explored.
   interactive?: boolean;

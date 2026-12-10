@@ -138,4 +138,20 @@ export const locationRouter = router({
       });
       return serializeLocation(updated);
     }),
+
+  // Which communities this Location already has a live Listing in - drives
+  // ListingDetail.tsx's "Add to communities" popover (a pill shows
+  // selected/disabled when its community id is in this list). Filters
+  // deletedAt: null so a soft-deleted Listing (listing.remove) doesn't
+  // make its community look like it still has this place.
+  communityIds: publicProcedure
+    .input(z.object({ locationId: z.string() }))
+    .output(z.array(z.string()))
+    .query(async ({ input }) => {
+      const listings = await prisma.listing.findMany({
+        where: { locationId: input.locationId, deletedAt: null },
+        select: { communityId: true },
+      });
+      return listings.map((l) => l.communityId);
+    }),
 });
