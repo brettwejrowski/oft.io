@@ -554,6 +554,37 @@ function ClusteredMarkers({
 // case meant to re-zoom too - fitBounds frames the whole city/state/zip
 // rather than just centering on a point at whatever zoom already happened
 // to be set.
+// `anchorPx`'s offset math: rather than centering lat/lng dead-center
+// (a plain panTo), this works out the center that instead puts lat/lng at
+// a specific on-screen pixel. The map's pixel projection is linear in its
+// "world point" (the projection's zoom-0 coordinate space - see
+// google.maps.Projection), with a fixed scale of 2^zoom: centering on some
+// point C puts C at the div's own center pixel, and any other point P then
+// renders at divCenterPx + (worldPoint(P) - worldPoint(C)) * scale. Solving
+// that for the C that puts the *target* lat/lng at the desired anchor pixel
+// instead of divCenterPx gives the center this pans to.
+function panToWithAnchor(map: google.maps.Map, lat: number, lng: number, anchorPx: { x: number; y: number }): boolean {
+  const projection = map.getProjection();
+  const zoom = map.getZoom();
+  const div = map.getDiv();
+  if (!projection || zoom == null || !div) return false;
+
+  const targetWorld = projection.fromLatLngToPoint({ lat, lng });
+  if (!targetWorld) return false;
+
+  const scale = Math.pow(2, zoom);
+  const divCenterPx = { x: div.offsetWidth / 2, y: div.offsetHeight / 2 };
+  const centerWorld = new google.maps.Point(
+    targetWorld.x - (anchorPx.x - divCenterPx.x) / scale,
+    targetWorld.y - (anchorPx.y - divCenterPx.y) / scale,
+  );
+  const center = projection.fromPointToLatLng(centerWorld);
+  if (!center) return false;
+
+  map.panTo(center);
+  return true;
+}
+
 function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
   const map = useMap();
 
@@ -563,6 +594,10 @@ function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
       map.fitBounds(panTo.bounds);
       return;
     }
+    // Falls back to a plain centered pan if the projection isn't available
+    // yet (only possible before the map's first "idle" - see
+    // google.maps.Map.getProjection's own docs) or anchorPx wasn't given.
+    if (panTo.anchorPx && panToWithAnchor(map, panTo.lat, panTo.lng, panTo.anchorPx)) return;
     map.panTo({ lat: panTo.lat, lng: panTo.lng });
   }, [map, panTo]);
 

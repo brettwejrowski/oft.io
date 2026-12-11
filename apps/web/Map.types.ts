@@ -109,7 +109,13 @@ export interface MapViewProps {
   // (fitBounds, in Map.web.tsx's MapPanController) instead of just
   // re-centering - the point there is to frame a whole city/state/zip, not
   // bring a single pin into view.
-  panTo?: ({ lat: number; lng: number; bounds?: MapBounds }) | null;
+  // `anchorPx`, when present (the mobile detail-overlay "offset pan" -
+  // see mapPanAnchor.ts and ListingDetail/SearchResultDetail's mobile
+  // layout), pans so lat/lng ends up at that exact on-screen pixel
+  // (relative to the map div's top-left) instead of dead-center - lets the
+  // overlay "pop up from" the marker's new position. Ignored when `bounds`
+  // is also set.
+  panTo?: ({ lat: number; lng: number; bounds?: MapBounds; anchorPx?: { x: number; y: number } }) | null;
   // Reports the live map's actual viewport once it settles after a pan/
   // zoom/initial load (see MapBoundsReporter in Map.web.tsx) - lets callers
   // (SearchMapBar, via [slug].tsx) constrain "search the map" to what's

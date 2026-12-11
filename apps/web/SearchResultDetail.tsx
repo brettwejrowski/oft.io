@@ -7,6 +7,7 @@ import { fetchPlaceDetails, type GooglePlaceResult } from "./places";
 import LoginPrompt from "./LoginPrompt";
 import CommunityPill from "./CommunityPill";
 import type { AddLocationModalCommunity } from "./AddLocationModal";
+import { useIsMobileWidth } from "./responsive";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Matches ListingDetail's own sidebar chrome (same clearance/width) so the
@@ -15,6 +16,8 @@ import { colors, fonts, radius, spacing, tracking } from "./theme";
 // search-result pin click opens.
 const HEADER_CLEARANCE = 84;
 const SIDEBAR_WIDTH = 380;
+// Matches ListingDetail's own mobile-width override - see its comment.
+const MOBILE_MARGIN = 20;
 
 export interface SearchResultDetailProps {
   // null when nothing's open - same convention as ListingDetail's
@@ -46,6 +49,7 @@ export default function SearchResultDetail({
   onAdded,
   onAuthChange,
 }: SearchResultDetailProps) {
+  const isMobile = useIsMobileWidth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
@@ -129,7 +133,7 @@ export default function SearchResultDetail({
   );
 
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, isMobile && styles.panelMobile]}>
       <View style={styles.headerRow}>
         <TextInput
           style={styles.titleInput}
@@ -212,6 +216,22 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: -4, height: 0 },
     elevation: 6,
+  },
+  // Mobile-width override - see ListingDetail's identical panelMobile for
+  // the full reasoning (this panel shares its sidebar chrome, see
+  // HEADER_CLEARANCE/SIDEBAR_WIDTH above).
+  panelMobile: {
+    top: MOBILE_MARGIN,
+    left: MOBILE_MARGIN,
+    right: MOBILE_MARGIN,
+    bottom: MOBILE_MARGIN,
+    width: undefined,
+    maxWidth: undefined,
+    borderLeftWidth: 0,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.card,
+    shadowOffset: { width: 0, height: 4 },
   },
   headerRow: {
     flexDirection: "row",

@@ -8,6 +8,7 @@ import LoginPrompt from "./LoginPrompt";
 import CommunityPill from "./CommunityPill";
 import type { AddLocationModalCommunity } from "./AddLocationModal";
 import { getRecentCommunityIds } from "./recentHistory";
+import { useIsMobileWidth } from "./responsive";
 import { colors, fonts, radius, spacing, tracking } from "./theme";
 
 // Clears the floating QueryHeader, plus a bit of breathing room - the
@@ -17,6 +18,10 @@ import { colors, fonts, radius, spacing, tracking } from "./theme";
 // "sits below the header").
 const HEADER_CLEARANCE = 84;
 const SIDEBAR_WIDTH = 380;
+// Mobile-width layout only (see useIsMobileWidth/panelMobile below): how
+// much map stays visible around the overlay's outside edges - a small
+// padding, not full-bleed.
+const MOBILE_MARGIN = 20;
 
 export interface ListingDetailProps {
   listing: ListingWithLocation | null;
@@ -53,6 +58,7 @@ type Comments = Awaited<ReturnType<typeof trpc.comment.listByListing.query>>;
 // to disappear from the parent's list/map, so that goes through
 // onListingDeleted instead.
 export default function ListingDetail({ listing, user, onClose, onAuthChange, onListingDeleted, communities }: ListingDetailProps) {
+  const isMobile = useIsMobileWidth();
   const [comments, setComments] = useState<Comments>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentBody, setCommentBody] = useState("");
@@ -279,7 +285,7 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
   };
 
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, isMobile && styles.panelMobile]}>
       <View style={styles.headerRow}>
         {editing ? (
           <TextInput style={styles.editTitleInput} value={editName} onChangeText={setEditName} placeholder="Name" placeholderTextColor={colors.ink300} />
@@ -493,6 +499,25 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: -4, height: 0 },
     elevation: 6,
+  },
+  // Mobile-width override (see useIsMobileWidth above) - a large overlay
+  // with a thin sliver of map visible on every side (MOBILE_MARGIN),
+  // rather than the desktop-only right-docked sidebar above. `width`/
+  // `maxWidth`/the left border are all cleared so left/right do the
+  // sizing instead, and the border becomes a full rounded one now that
+  // this reads as a floating card rather than a flush-docked panel.
+  panelMobile: {
+    top: MOBILE_MARGIN,
+    left: MOBILE_MARGIN,
+    right: MOBILE_MARGIN,
+    bottom: MOBILE_MARGIN,
+    width: undefined,
+    maxWidth: undefined,
+    borderLeftWidth: 0,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.card,
+    shadowOffset: { width: 0, height: 4 },
   },
   headerRow: {
     flexDirection: "row",

@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing } from "../Map.types";
+import type { MapListing, MapViewProps } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import { getLastViewport } from "../mapViewport";
+import { mobileOverlayAnchorPx } from "../mapPanAnchor";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent } from "../recentHistory";
+import { isMobileWidth } from "../responsive";
 import { colors, fonts, spacing } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
@@ -48,6 +50,16 @@ export default function Search() {
   // location" default coordinates) so resolving a new/different community
   // while typing doesn't drag MapView's one-time initialRegion along with it.
   const [initialViewport] = useState(() => getLastViewport() ?? DEFAULT_CENTER);
+  // Only ever set on mobile width, to drive the "offset pan" below - this
+  // page has no other reason to re-pan an already-mounted map (unlike
+  // [slug].tsx's panTo, which also serves its own search-pin/geocoded-area
+  // panning).
+  const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
+
+  // Mobile-width only (see responsive.ts) - gates both ListingDetail's own
+  // layout (its own useIsMobileWidth) and the pan-on-open below.
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isMobile = isMobileWidth(windowWidth);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -118,8 +130,13 @@ export default function Search() {
     (mapListing: MapListing) => {
       const found = result?.listings.find((l) => l.id === mapListing.id) ?? null;
       setSelectedListing(found);
+      // Offset pan on open (see ListingDetail's mobile layout) - no-op on
+      // desktop, where ListingDetail stays the plain right-docked sidebar.
+      if (found && isMobile) {
+        setPanTo({ lat: found.location.lat, lng: found.location.lng, anchorPx: mobileOverlayAnchorPx(windowWidth, windowHeight) });
+      }
     },
-    [result],
+    [result, isMobile, windowWidth, windowHeight],
   );
 
   const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
@@ -169,6 +186,7 @@ export default function Search() {
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
           onBackgroundClick={handleBackgroundClick}
+          panTo={panTo}
         />
       </View>
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { StyleSheet, Text, Pressable, View } from "react-native";
+import { StyleSheet, Text, Pressable, View, useWindowDimensions } from "react-native";
 import type { PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
@@ -14,9 +14,11 @@ import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import SearchMapBar from "../SearchMapBar";
 import { getLastViewport } from "../mapViewport";
+import { mobileOverlayAnchorPx } from "../mapPanAnchor";
 import { fetchPlaceDetails, type GooglePlaceResult } from "../places";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent, recordRecentCommunityId } from "../recentHistory";
+import { isMobileWidth } from "../responsive";
 import { colors, fonts, spacing } from "../theme";
 
 type Community = Awaited<ReturnType<typeof trpc.community.bySlug.query>>;
@@ -73,6 +75,13 @@ export default function CommunityScreen() {
   // the header's query or landing on a new community visibly recenter the
   // map out from under the user.
   const [initialViewport] = useState(() => getLastViewport() ?? DEFAULT_CENTER);
+
+  // Mobile-width only (see responsive.ts) - gates both ListingDetail/
+  // SearchResultDetail's own layout (their own useIsMobileWidth) and the
+  // "offset pan" below, which only makes sense once those two panels
+  // become the large overlay instead of the narrow desktop sidebar.
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isMobile = isMobileWidth(windowWidth);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -203,6 +212,21 @@ export default function CommunityScreen() {
   const searchResultsRef = useRef(searchResults);
   searchResultsRef.current = searchResults;
 
+  // Fires at the moment ListingDetail/SearchResultDetail actually opens
+  // (handleOpenPreviewDetail/handleSearchResultAdded/handlePreviewAdded
+  // below) - the "offset pan" (Map.web.tsx's MapPanController, via
+  // mapPanAnchor.ts) that puts the newly-opened pin at bottom-center,
+  // above the fabColumn chrome, so the overlay can visually "pop up from"
+  // it. No-op on desktop, where these panels stay the plain right-docked
+  // sidebar and nothing should pan on open.
+  const panToMobileOverlay = useCallback(
+    (lat: number, lng: number) => {
+      if (!isMobile) return;
+      setPanTo({ lat, lng, anchorPx: mobileOverlayAnchorPx(windowWidth, windowHeight) });
+    },
+    [isMobile, windowWidth, windowHeight],
+  );
+
   const handleMarkerPress = useCallback((marker: MapListing, kind: MarkerKind) => {
     // Only one docked/floating thing at a time (see ModeratePanel's own
     // doc comment) - any marker click always means "show this one", not
@@ -239,10 +263,12 @@ export default function CommunityScreen() {
     setPreviewTarget(null);
     if (previewTarget.kind === "listing") {
       setSelectedListing(previewTarget.listing);
+      panToMobileOverlay(previewTarget.listing.location.lat, previewTarget.listing.location.lng);
     } else {
       setSearchResultPreview(previewTarget.result);
+      panToMobileOverlay(previewTarget.result.lat, previewTarget.result.lng);
     }
-  }, [previewTarget]);
+  }, [previewTarget, panToMobileOverlay]);
 
   // SearchResultDetail just saved a brand-new Listing - swap straight into
   // ListingDetail for it instead of just closing, so voting/commenting is
@@ -252,9 +278,10 @@ export default function CommunityScreen() {
     (listing: Listing) => {
       setSearchResultPreview(null);
       setSelectedListing(listing);
+      panToMobileOverlay(listing.location.lat, listing.location.lng);
       refresh();
     },
-    [refresh],
+    [refresh, panToMobileOverlay],
   );
 
   // MapPreviewOverlay's own quick-add equivalent of handleSearchResultAdded
@@ -263,9 +290,10 @@ export default function CommunityScreen() {
     (listing: Listing) => {
       setPreviewTarget(null);
       setSelectedListing(listing);
+      panToMobileOverlay(listing.location.lat, listing.location.lng);
       refresh();
     },
-    [refresh],
+    [refresh, panToMobileOverlay],
   );
 
   const openModerate = useCallback(() => {
