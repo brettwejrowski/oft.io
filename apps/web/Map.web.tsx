@@ -7,12 +7,19 @@ import {
   type Renderer,
   type onClusterClickHandler,
 } from "@googlemaps/markerclusterer";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { MapListing, MapViewProps, MarkerKind } from "./Map.types";
 import MapPreviewOverlay from "./MapPreviewOverlay";
 import { setLastViewport } from "./mapViewport";
-import { colors, fonts } from "./theme";
+import { MOBILE_OVERLAY_BOTTOM_CLEARANCE } from "./mapPanAnchor";
+import { isMobileWidth } from "./responsive";
+import { colors, fonts, radius, spacing } from "./theme";
+
+// Mobile-width tier-1 preview only (see styles.mobilePreviewCard below) -
+// how much map stays visible on the left/right of the card, mirroring the
+// old ListingDetail panelMobile's identical MOBILE_MARGIN.
+const MOBILE_PREVIEW_MARGIN = 20;
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
@@ -679,6 +686,14 @@ export default function MapView({
     [communityMaxScore],
   );
 
+  // Desktop keeps the preview inside Google's own InfoWindow (which
+  // auto-sizes tightly around its content, "the right normal overlay
+  // size"); mobile renders it as a plain sibling view positioned over the
+  // map instead (styles.mobilePreviewCard below) - InfoWindow can't be told
+  // to take up most of the screen the way the wireframe wanted.
+  const { width: windowWidth } = useWindowDimensions();
+  const isMobile = isMobileWidth(windowWidth);
+
   if (!GOOGLE_MAPS_API_KEY) {
     return null;
   }
@@ -766,7 +781,7 @@ export default function MapView({
               selectedListingId={selectedSearchResultId}
             />
           )}
-          {previewTarget && (
+          {previewTarget && !isMobile && (
             <InfoWindow
               position={
                 previewTarget.kind === "listing"
@@ -804,6 +819,28 @@ export default function MapView({
           style={StyleSheet.absoluteFill}
         />
       )}
+      {/* Mobile-width equivalent of the InfoWindow above - a plain sibling
+          view over the map rather than a Google-owned bubble, so it can
+          actually take up most of the screen (see MOBILE_PREVIEW_MARGIN/
+          mobilePreviewCard). Positioned at the same bottom clearance the
+          "offset pan" (mobileOverlayAnchorPx) already targets, so the FAB
+          column underneath stays visible below the card instead of the
+          card covering it. */}
+      {previewTarget && isMobile && (
+        <View style={styles.mobilePreviewCard}>
+          <MapPreviewOverlay
+            target={previewTarget}
+            user={user ?? null}
+            onOpenDetail={() => onOpenPreviewDetail?.()}
+            onClose={() => onClosePreview?.()}
+            onAuthChange={(u) => onAuthChange?.(u)}
+            communityId={communityId}
+            communityName={communityName}
+            onAdded={onPreviewAdded}
+            mobile
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -812,5 +849,26 @@ const styles = StyleSheet.create({
   container: {
     width: "100%",
     height: "100%",
+  },
+  // Mobile-width tier-1 preview card (see the `isMobile` branch above) -
+  // margin on the sides like the old ListingDetail panelMobile, but
+  // content-sized height (no top/height set) rather than that panel's
+  // full-height flex, anchored low so the FAB column stays visible below
+  // it per the wireframe.
+  mobilePreviewCard: {
+    position: "absolute",
+    left: MOBILE_PREVIEW_MARGIN,
+    right: MOBILE_PREVIEW_MARGIN,
+    bottom: MOBILE_OVERLAY_BOTTOM_CLEARANCE,
+    backgroundColor: colors.surfaceCard,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    shadowColor: colors.ink900,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+    padding: spacing.md,
   },
 });

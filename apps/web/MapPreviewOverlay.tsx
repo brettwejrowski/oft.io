@@ -11,9 +11,10 @@ import { colors, fonts, radius, spacing } from "./theme";
 export interface MapPreviewOverlayProps {
   target: MapPreviewTarget;
   user: PublicUser | null;
-  // Opens the full info box for this target (ListingDetail or
-  // SearchResultDetail) - wired to the name and, for a saved Listing, the
-  // comment count too.
+  // Opens the full info box for this target - for a saved Listing, the
+  // dedicated /location/[locationId] page (wired to the name, photo/
+  // address, and comment count); for an "unsaved" result, SearchResultDetail
+  // (wired to the name only, unchanged).
   onOpenDetail: () => void;
   // Our own in-content close button - replaces Google's own InfoWindow
   // close chrome (see Map.web.tsx's headerDisabled), routed straight to
@@ -27,14 +28,22 @@ export interface MapPreviewOverlayProps {
   communityName?: string;
   // Only used by the "unsaved" branch's quick-add - fires once the place is saved.
   onAdded?: (listing: ListingWithLocation) => void;
+  // True when Map.web.tsx is rendering this as its mobile-width sibling
+  // overlay instead of inside a desktop InfoWindow bubble (see that file's
+  // own isMobile check) - widens this card to fill whatever container that
+  // overlay gives it instead of this component's fixed desktop bubble
+  // width. Defaults to the desktop bubble sizing so nothing changes for
+  // existing (desktop) callers.
+  mobile?: boolean;
 }
 
-// The compact "Reddit post preview" card an InfoWindow wraps (Map.web.tsx) -
-// a first look before promoting to the full docked info box. Voting/comment
-// count here are this component's own small optimistic copy of
-// ListingDetail's castVote/refreshComments, not shared - same known
-// limitation (a cast vote only updates this card's own local score, not the
-// page's listings state or the map's marker sizing).
+// The compact "Reddit post preview" card an InfoWindow wraps on desktop, or
+// Map.web.tsx's own mobile sibling overlay wraps on mobile (see the `mobile`
+// prop) - a first look before clicking through to the full info box.
+// Voting/comment count here are this component's own small optimistic copy
+// of the per-community vote/comment UI on /location/[locationId], not
+// shared - same known limitation (a cast vote only updates this card's own
+// local score, not the page's listings state or the map's marker sizing).
 export default function MapPreviewOverlay({
   target,
   user,
@@ -44,6 +53,7 @@ export default function MapPreviewOverlay({
   communityId,
   communityName,
   onAdded,
+  mobile = false,
 }: MapPreviewOverlayProps) {
   const listing = target.kind === "listing" ? target.listing : null;
   const [myVote, setMyVote] = useState<1 | -1 | 0>(0);
@@ -130,7 +140,7 @@ export default function MapPreviewOverlay({
     };
 
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, mobile && styles.cardMobile]}>
         <View style={styles.headerRow}>
           <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
             <Text style={styles.name}>{result.name}</Text>
@@ -143,7 +153,7 @@ export default function MapPreviewOverlay({
         {photoUrls.length > 1 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
             {photoUrls.map((uri, index) => (
-              <Image key={index} source={{ uri }} style={styles.photoScrollImage} />
+              <Image key={index} source={{ uri }} style={[styles.photoScrollImage, mobile && styles.photoScrollImageMobile]} />
             ))}
           </ScrollView>
         )}
@@ -189,7 +199,7 @@ export default function MapPreviewOverlay({
   };
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, mobile && styles.cardMobile]}>
       <View style={styles.headerRow}>
         <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
           <Text style={styles.name}>{listing!.location.name}</Text>
@@ -198,15 +208,22 @@ export default function MapPreviewOverlay({
           <X size={18} weight="bold" color={colors.ink600} />
         </Pressable>
       </View>
-      {listingPhotoUrls.length === 1 && <Image source={{ uri: listingPhotoUrls[0] }} style={styles.photo} />}
-      {listingPhotoUrls.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
-          {listingPhotoUrls.map((uri, index) => (
-            <Image key={index} source={{ uri }} style={styles.photoScrollImage} />
-          ))}
-        </ScrollView>
-      )}
-      {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
+      {/* The photo/address region is its own tappable target too (not just
+          the name/comment-count below) - "if you click on anything, it
+          expands" per the wireframe. Kept as a sibling Pressable rather than
+          wrapping the whole card so the vote stepper and close button below
+          stay their own, separate, non-navigating targets. */}
+      <Pressable onPress={onOpenDetail}>
+        {listingPhotoUrls.length === 1 && <Image source={{ uri: listingPhotoUrls[0] }} style={styles.photo} />}
+        {listingPhotoUrls.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
+            {listingPhotoUrls.map((uri, index) => (
+              <Image key={index} source={{ uri }} style={[styles.photoScrollImage, mobile && styles.photoScrollImageMobile]} />
+            ))}
+          </ScrollView>
+        )}
+        {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
+      </Pressable>
       <View style={styles.row}>
         <View style={styles.voteStepperAnchor}>
           <View style={styles.voteStepper}>
@@ -243,6 +260,13 @@ const styles = StyleSheet.create({
   card: {
     width: 220,
     paddingVertical: spacing.xs,
+  },
+  // Mobile-width override (Map.web.tsx renders this card as a plain sibling
+  // view there, not inside an InfoWindow bubble - see its own
+  // mobilePreviewCard style) - fills that wrapper's own width instead of
+  // this component's fixed desktop bubble width.
+  cardMobile: {
+    width: "100%",
   },
   headerRow: {
     flexDirection: "row",
@@ -285,6 +309,10 @@ const styles = StyleSheet.create({
     width: 220,
     height: 110,
     borderRadius: radius.card,
+  },
+  // Mobile-width override, matching cardMobile's wider footprint above.
+  photoScrollImageMobile: {
+    width: 320,
   },
   error: {
     fontFamily: fonts.body,

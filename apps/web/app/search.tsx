@@ -4,8 +4,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import type { Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
-import type { MapListing, MapViewProps } from "../Map.types";
-import ListingDetail from "../ListingDetail";
+import type { MapListing, MapPreviewTarget, MapViewProps } from "../Map.types";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import { getLastViewport } from "../mapViewport";
@@ -16,7 +15,6 @@ import { isMobileWidth } from "../responsive";
 import { colors, fonts, spacing } from "../theme";
 
 type SearchResult = Awaited<ReturnType<typeof trpc.search.combine.query>>;
-type Listing = SearchResult["listings"][number];
 type AllCommunities = Awaited<ReturnType<typeof trpc.community.search.query>>;
 
 const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
@@ -38,7 +36,13 @@ export default function Search() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<Me | null>(null);
-  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  // The floating preview card (MapPreviewOverlay) a marker click opens
+  // first - this page has no "unsaved" POI concept (no search-the-map pin
+  // layer, no community to quick-add into), so previewTarget here is
+  // always `{ kind: "listing" }` - see handleMarkerPress. Promoting it
+  // navigates straight to the full /location page instead of opening a
+  // docked sidebar on this one.
+  const [previewTarget, setPreviewTarget] = useState<MapPreviewTarget | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
@@ -56,8 +60,9 @@ export default function Search() {
   // panning).
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
 
-  // Mobile-width only (see responsive.ts) - gates both ListingDetail's own
-  // layout (its own useIsMobileWidth) and the pan-on-open below.
+  // Mobile-width only (see responsive.ts) - gates both MapPreviewOverlay's
+  // mobile sizing (Map.web.tsx reads this independently) and the
+  // pan-on-open below.
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isMobile = isMobileWidth(windowWidth);
 
@@ -136,9 +141,9 @@ export default function Search() {
   const handleMarkerPress = useCallback(
     (mapListing: MapListing) => {
       const found = result?.listings.find((l) => l.id === mapListing.id) ?? null;
-      setSelectedListing(found);
-      // Offset pan on open (see ListingDetail's mobile layout) - no-op on
-      // desktop, where ListingDetail stays the plain right-docked sidebar.
+      setPreviewTarget(found ? { kind: "listing", listing: found } : null);
+      // Offset pan on open (see MapPreviewOverlay's mobile layout in
+      // Map.web.tsx) - no-op on desktop.
       if (found && isMobile) {
         setPanTo({ lat: found.location.lat, lng: found.location.lng, anchorPx: mobileOverlayAnchorPx(windowWidth, windowHeight) });
       }
@@ -146,16 +151,24 @@ export default function Search() {
     [result, isMobile, windowWidth, windowHeight],
   );
 
+  // Promotes previewTarget to the full /location page - this page's own
+  // equivalent of app/[slug].tsx's handleOpenPreviewDetail (always the
+  // "listing" branch here, since this page has no unsaved-POI concept).
+  const handleOpenPreviewDetail = useCallback(() => {
+    if (!previewTarget || previewTarget.kind !== "listing") return;
+    setPreviewTarget(null);
+    router.push(`/location/${previewTarget.listing.location.id}`);
+  }, [previewTarget]);
+
   const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
     setPickingOnMap(false);
     setPickedCoords({ ...coords, placeId });
   }, []);
 
-  // A blank-map click closes whatever listing detail is open - this page's
-  // own, simpler equivalent of [slug].tsx's handleBackgroundClick (no
-  // preview-target concept here).
+  // A blank-map click closes whatever preview is open - this page's own,
+  // simpler equivalent of [slug].tsx's handleBackgroundClick.
   const handleBackgroundClick = useCallback(() => {
-    setSelectedListing(null);
+    setPreviewTarget(null);
   }, []);
 
   // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
@@ -188,12 +201,20 @@ export default function Search() {
         <MapView
           listings={mapListings}
           initialRegion={initialViewport}
-          selectedListingId={selectedListing?.id}
+          // An open previewTarget counts as "active" too - always the
+          // "listing" branch on this page (see previewTarget's own doc
+          // comment above).
+          selectedListingId={previewTarget?.kind === "listing" ? previewTarget.listing.id : undefined}
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
           onPlaceClick={handlePlaceClick}
           onBackgroundClick={handleBackgroundClick}
           panTo={panTo}
+          previewTarget={previewTarget}
+          user={user}
+          onOpenPreviewDetail={handleOpenPreviewDetail}
+          onClosePreview={() => setPreviewTarget(null)}
+          onAuthChange={handleAuthChange}
         />
       </View>
 
@@ -201,14 +222,6 @@ export default function Search() {
           run full-height and the header needs to paint over their top
           edge, not the other way around. */}
       <NavSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user} onAuthChange={handleAuthChange} />
-      <ListingDetail
-        listing={selectedListing}
-        user={user}
-        onClose={() => setSelectedListing(null)}
-        onAuthChange={handleAuthChange}
-        onListingDeleted={runSearch}
-        communities={allCommunities}
-      />
 
       <QueryHeader
         query={query}

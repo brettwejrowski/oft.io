@@ -5,7 +5,6 @@ import type { Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapBounds, MapListing, MapPreviewTarget, MapViewProps, MarkerKind } from "../Map.types";
-import ListingDetail from "../ListingDetail";
 import SearchResultDetail from "../SearchResultDetail";
 import CreateMenu from "../CreateMenu";
 import ModeratePanel from "../ModeratePanel";
@@ -40,7 +39,6 @@ export default function CommunityScreen() {
   const [listings, setListings] = useState<Listings>([]);
   const [notFound, setNotFound] = useState(false);
   const [user, setUser] = useState<Me | null>(null);
-  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
@@ -50,11 +48,12 @@ export default function CommunityScreen() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchResults, setSearchResults] = useState<GooglePlaceResult[]>([]);
   // A search-result pin that isn't a saved Listing here yet - opens
-  // SearchResultDetail instead of ListingDetail (see handleMarkerPress).
+  // SearchResultDetail (see handleMarkerPress).
   const [searchResultPreview, setSearchResultPreview] = useState<GooglePlaceResult | null>(null);
   // The floating preview card (MapPreviewOverlay) a marker click opens
-  // first - promoting it to the full info box is what sets
-  // selectedListing/searchResultPreview above (see handleOpenPreviewDetail).
+  // first - promoting it either navigates to the full /location page (a
+  // saved Listing) or sets searchResultPreview above (see
+  // handleOpenPreviewDetail).
   const [previewTarget, setPreviewTarget] = useState<MapPreviewTarget | null>(null);
   const [panTo, setPanTo] = useState<MapViewProps["panTo"]>(null);
   // The live map's current viewport (Map.web.tsx's MapBoundsReporter) - fed
@@ -74,10 +73,10 @@ export default function CommunityScreen() {
   // map out from under the user.
   const [initialViewport] = useState(() => getLastViewport() ?? DEFAULT_CENTER);
 
-  // Mobile-width only (see responsive.ts) - gates both ListingDetail/
-  // SearchResultDetail's own layout (their own useIsMobileWidth) and the
-  // "offset pan" below, which only makes sense once those two panels
-  // become the large overlay instead of the narrow desktop sidebar.
+  // Mobile-width only (see responsive.ts) - gates both SearchResultDetail's
+  // own layout (its own useIsMobileWidth) and MapPreviewOverlay's mobile
+  // sizing (Map.web.tsx reads this independently), plus the "offset pan"
+  // below.
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isMobile = isMobileWidth(windowWidth);
 
@@ -216,13 +215,13 @@ export default function CommunityScreen() {
   const searchResultsRef = useRef(searchResults);
   searchResultsRef.current = searchResults;
 
-  // Fires at the moment ListingDetail/SearchResultDetail actually opens
-  // (handleOpenPreviewDetail/handleSearchResultAdded/handlePreviewAdded
-  // below) - the "offset pan" (Map.web.tsx's MapPanController, via
+  // Fires wherever previewTarget first gets set (handleMarkerPress's
+  // direct-marker branch, handlePlaceClick) and at the point
+  // SearchResultDetail actually opens (handleOpenPreviewDetail's unsaved
+  // branch) - the "offset pan" (Map.web.tsx's MapPanController, via
   // mapPanAnchor.ts) that puts the newly-opened pin at bottom-center,
-  // above the fabColumn chrome, so the overlay can visually "pop up from"
-  // it. No-op on desktop, where these panels stay the plain right-docked
-  // sidebar and nothing should pan on open.
+  // above the fabColumn chrome, so the mobile preview/overlay can visually
+  // "pop up from" it. No-op on desktop, where nothing should pan on open.
   const panToMobileOverlay = useCallback(
     (lat: number, lng: number) => {
       if (!isMobile) return;
@@ -231,61 +230,74 @@ export default function CommunityScreen() {
     [isMobile, windowWidth, windowHeight],
   );
 
-  const handleMarkerPress = useCallback((marker: MapListing, kind: MarkerKind) => {
-    // Only one docked/floating thing at a time (see ModeratePanel's own
-    // doc comment) - any marker click always means "show this one", not
-    // "keep reviewing" or "keep that other info box open".
-    setModerateOpen(false);
-    setSelectedListing(null);
-    setSearchResultPreview(null);
-    // A search-result pin opens a preview rather than zooming to it -
-    // already-saved (isSavedMatch) means it's a real Listing, so reuse
-    // the exact same preview (and, once opened, ListingDetail) a normal
-    // marker click uses; otherwise there's nothing to show yet but the
-    // Google result itself, via SearchResultDetail's "add this" flow. It
-    // still pans (not zooms) there first, since a result from off-screen
-    // would otherwise preview a pin the user can't even see. The search
-    // bar/its pins are left exactly as they are - clicking through a few
-    // results shouldn't mean re-typing the query each time.
-    if (kind === "search") {
-      const found = searchResultsRef.current.find((r) => r.id === marker.id);
-      if (!found) return;
-      const matched = listingsRef.current.find((l) => l.location.placeId === found.id);
-      setPreviewTarget(matched ? { kind: "listing", listing: matched } : { kind: "unsaved", result: found });
-      setPanTo({ lat: found.lat, lng: found.lng });
-      return;
-    }
-    const listing = listingsRef.current.find((l) => l.id === marker.id);
-    setPreviewTarget(listing ? { kind: "listing", listing } : null);
-  }, []);
+  const handleMarkerPress = useCallback(
+    (marker: MapListing, kind: MarkerKind) => {
+      // Only one docked/floating thing at a time (see ModeratePanel's own
+      // doc comment) - any marker click always means "show this one", not
+      // "keep reviewing" or "keep that other info box open".
+      setModerateOpen(false);
+      setSearchResultPreview(null);
+      // A search-result pin opens a preview rather than zooming to it -
+      // already-saved (isSavedMatch) means it's a real Listing, so reuse
+      // the exact same preview a normal marker click uses; otherwise
+      // there's nothing to show yet but the Google result itself, via
+      // SearchResultDetail's "add this" flow. It still pans there first
+      // (anchored on mobile, plainly centered on desktop), since a result
+      // from off-screen would otherwise preview a pin the user can't even
+      // see. The search bar/its pins are left exactly as they are -
+      // clicking through a few results shouldn't mean re-typing the query
+      // each time.
+      if (kind === "search") {
+        const found = searchResultsRef.current.find((r) => r.id === marker.id);
+        if (!found) return;
+        const matched = listingsRef.current.find((l) => l.location.placeId === found.id);
+        setPreviewTarget(matched ? { kind: "listing", listing: matched } : { kind: "unsaved", result: found });
+        if (isMobile) {
+          panToMobileOverlay(found.lat, found.lng);
+        } else {
+          setPanTo({ lat: found.lat, lng: found.lng });
+        }
+        return;
+      }
+      const listing = listingsRef.current.find((l) => l.id === marker.id);
+      setPreviewTarget(listing ? { kind: "listing", listing } : null);
+      if (listing) panToMobileOverlay(listing.location.lat, listing.location.lng);
+    },
+    [isMobile, panToMobileOverlay],
+  );
 
-  // The preview's name/comment-count calls this to promote it to the full
-  // info box - same branches handleMarkerPress used to run directly, just
-  // one step later.
+  // The preview's name/photo/address/comment-count calls this to promote
+  // it to the full info box - same branches handleMarkerPress used to run
+  // directly, just one step later. For a saved Listing that's now a real
+  // page navigation (no pan needed - leaving the map behind entirely) -
+  // its own full vote/comment/edit/delete UI lives on that page instead of
+  // a docked sidebar on this one. Known gap: deleting a listing from that
+  // page won't live-update this map if the user navigates back here (no
+  // shared state/refresh across that route boundary) - acceptable, not
+  // worth solving here.
   const handleOpenPreviewDetail = useCallback(() => {
     if (!previewTarget) return;
     setPreviewTarget(null);
     if (previewTarget.kind === "listing") {
-      setSelectedListing(previewTarget.listing);
-      panToMobileOverlay(previewTarget.listing.location.lat, previewTarget.listing.location.lng);
+      router.push(`/location/${previewTarget.listing.location.id}`);
     } else {
       setSearchResultPreview(previewTarget.result);
       panToMobileOverlay(previewTarget.result.lat, previewTarget.result.lng);
     }
   }, [previewTarget, panToMobileOverlay]);
 
-  // SearchResultDetail just saved a brand-new Listing - swap straight into
-  // ListingDetail for it instead of just closing, so voting/commenting is
-  // immediately available rather than making the user re-find and re-click
-  // the same pin.
+  // SearchResultDetail just saved a brand-new Listing - jump straight to
+  // its full location page instead of just closing, so voting/commenting
+  // is immediately available rather than making the user re-find and
+  // re-click the same pin. No pan needed, same reasoning as
+  // handleOpenPreviewDetail's listing branch above.
   const handleSearchResultAdded = useCallback(
     (listing: Listing) => {
       setSearchResultPreview(null);
-      setSelectedListing(listing);
-      panToMobileOverlay(listing.location.lat, listing.location.lng);
       refresh();
+      router.push(`/location/${listing.location.id}`);
     },
-    [refresh, panToMobileOverlay],
+    [refresh],
   );
 
   // MapPreviewOverlay's own quick-add equivalent of handleSearchResultAdded
@@ -293,15 +305,13 @@ export default function CommunityScreen() {
   const handlePreviewAdded = useCallback(
     (listing: Listing) => {
       setPreviewTarget(null);
-      setSelectedListing(listing);
-      panToMobileOverlay(listing.location.lat, listing.location.lng);
       refresh();
+      router.push(`/location/${listing.location.id}`);
     },
-    [refresh, panToMobileOverlay],
+    [refresh],
   );
 
   const openModerate = useCallback(() => {
-    setSelectedListing(null);
     setSearchResultPreview(null);
     setPreviewTarget(null);
     setSidebarOpen(false);
@@ -313,12 +323,11 @@ export default function CommunityScreen() {
     setPickedCoords({ ...coords, placeId });
   }, []);
 
-  // A blank-map click closes whatever sidebar/preview is open - by
-  // construction only one of these three is ever non-null at once (see
-  // the comment on MapView's selectedListingId prop above), so clearing
-  // all three unconditionally is safe.
+  // A blank-map click closes whatever preview is open - by construction
+  // only one of these two is ever non-null at once (see the comment on
+  // MapView's selectedListingId prop above), so clearing both
+  // unconditionally is safe.
   const handleBackgroundClick = useCallback(() => {
-    setSelectedListing(null);
     setPreviewTarget(null);
     setSearchResultPreview(null);
   }, []);
@@ -328,23 +337,26 @@ export default function CommunityScreen() {
   // (listing variant if it's already a saved Listing, unsaved variant
   // otherwise), instead of Google's own default info-window bubble.
   const latestPlaceClickRef = useRef<string | null>(null);
-  const handlePlaceClick = useCallback((placeId: string, _latLng: { lat: number; lng: number }) => {
-    latestPlaceClickRef.current = placeId;
-    fetchPlaceDetails(placeId).then((details) => {
-      // A second, faster-resolving click on a different icon shouldn't be
-      // clobbered by this one's late arrival.
-      if (!details || latestPlaceClickRef.current !== placeId) return;
-      setModerateOpen(false);
-      setSelectedListing(null);
-      setSearchResultPreview(null);
-      const matched = listingsRef.current.find((l) => l.location.placeId === placeId);
-      setPreviewTarget(
-        matched
-          ? { kind: "listing", listing: matched }
-          : { kind: "unsaved", result: { id: placeId, name: details.name, address: details.address, lat: details.lat, lng: details.lng } },
-      );
-    });
-  }, []);
+  const handlePlaceClick = useCallback(
+    (placeId: string, _latLng: { lat: number; lng: number }) => {
+      latestPlaceClickRef.current = placeId;
+      fetchPlaceDetails(placeId).then((details) => {
+        // A second, faster-resolving click on a different icon shouldn't be
+        // clobbered by this one's late arrival.
+        if (!details || latestPlaceClickRef.current !== placeId) return;
+        setModerateOpen(false);
+        setSearchResultPreview(null);
+        const matched = listingsRef.current.find((l) => l.location.placeId === placeId);
+        setPreviewTarget(
+          matched
+            ? { kind: "listing", listing: matched }
+            : { kind: "unsaved", result: { id: placeId, name: details.name, address: details.address, lat: details.lat, lng: details.lng } },
+        );
+        panToMobileOverlay(details.lat, details.lng);
+      });
+    },
+    [panToMobileOverlay],
+  );
 
   // What lets this page and /search fluidly swap: editing the header's
   // text to name a second community (or a different one entirely) hands
@@ -396,16 +408,14 @@ export default function CommunityScreen() {
           initialRegion={initialViewport}
           // An open previewTarget counts as "active" too, same as the full
           // info box - by construction only one of previewTarget/
-          // selectedListing/searchResultPreview is ever non-null at once.
-          selectedListingId={selectedListing?.id ?? (previewTarget?.kind === "listing" ? previewTarget.listing.id : undefined)}
+          // searchResultPreview is ever non-null at once.
+          selectedListingId={previewTarget?.kind === "listing" ? previewTarget.listing.id : undefined}
           // Whichever search-pin-shaped panel is actually open right now,
           // however it got opened - a submitted-marker click that happens
           // to match a visible search pin should still light that pin up,
           // not just the search-pin-click path (see MapViewProps' comment).
           selectedSearchResultId={
-            selectedListing?.location.placeId ??
-            searchResultPreview?.id ??
-            (previewTarget?.kind === "listing" ? previewTarget.listing.location.placeId : previewTarget?.result.id)
+            searchResultPreview?.id ?? (previewTarget?.kind === "listing" ? previewTarget.listing.location.placeId : previewTarget?.result.id)
           }
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}
@@ -433,14 +443,6 @@ export default function CommunityScreen() {
         user={user}
         onAuthChange={handleAuthChange}
         moderator={community && isModerator ? { communityName: community.name, onOpenModerate: openModerate } : undefined}
-      />
-      <ListingDetail
-        listing={selectedListing}
-        user={user}
-        onClose={() => setSelectedListing(null)}
-        onAuthChange={handleAuthChange}
-        onListingDeleted={refresh}
-        communities={allCommunities}
       />
       {community && (
         <SearchResultDetail

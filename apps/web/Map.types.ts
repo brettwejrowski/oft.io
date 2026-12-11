@@ -60,17 +60,17 @@ export interface MapViewProps {
   // viewport carried over via mapViewport.ts (see Map.web.tsx) can restore
   // the zoom level the user actually had, not just the lat/lng.
   initialRegion: { lat: number; lng: number; zoom?: number };
-  // The listing whose detail sidebar is currently open, if any - that one
+  // The listing whose preview/detail is currently open, if any - that one
   // marker gets the "selected" treatment (bigger, haloed) so it's obvious
-  // which pin the sidebar belongs to. Ignored when the id isn't in
-  // `listings` (e.g. its marker is currently inside a cluster).
+  // which pin it belongs to. Ignored when the id isn't in `listings` (e.g.
+  // its marker is currently inside a cluster).
   selectedListingId?: string;
   // Same idea as selectedListingId, but for the `searchResults` layer - the
-  // Google placeId of whichever search pin's info box is currently open
-  // (ListingDetail for a saved match, SearchResultDetail otherwise),
-  // however it got opened. Separate from selectedListingId since the two
-  // panels are mutually exclusive but a submitted-marker click should
-  // still light up a matching visible search pin.
+  // Google placeId of whichever search pin's preview/detail is currently
+  // open (the /location page for a saved match, SearchResultDetail
+  // otherwise), however it got opened. Separate from selectedListingId
+  // since the two panels are mutually exclusive but a submitted-marker
+  // click should still light up a matching visible search pin.
   selectedSearchResultId?: string;
   onMarkerPress?: (listing: MapListing, kind: MarkerKind) => void;
   // Fires on a click/tap anywhere on the map background, including a
@@ -110,7 +110,7 @@ export interface MapViewProps {
   // re-centering - the point there is to frame a whole city/state/zip, not
   // bring a single pin into view.
   // `anchorPx`, when present (the mobile detail-overlay "offset pan" -
-  // see mapPanAnchor.ts and ListingDetail/SearchResultDetail's mobile
+  // see mapPanAnchor.ts and MapPreviewOverlay/SearchResultDetail's mobile
   // layout), pans so lat/lng ends up at that exact on-screen pixel
   // (relative to the map div's top-left) instead of dead-center - lets the
   // overlay "pop up from" the marker's new position. Ignored when `bounds`
@@ -127,11 +127,12 @@ export interface MapViewProps {
   // handleOpenPreviewDetail for how a marker click sets this before the
   // full info box opens.
   previewTarget?: MapPreviewTarget | null;
-  // Needed by MapPreviewOverlay's own vote-casting - same requirement as
-  // ListingDetail's `user` prop.
+  // Needed by MapPreviewOverlay's own vote-casting.
   user?: PublicUser | null;
-  // Promotes the current previewTarget to its full info box (ListingDetail
-  // or SearchResultDetail).
+  // Promotes the current previewTarget to its full info box - the
+  // /location page for a saved Listing, SearchResultDetail otherwise (the
+  // caller, not MapPreviewOverlay, decides which - see [slug].tsx/
+  // search.tsx's own onOpenPreviewDetail).
   onOpenPreviewDetail?: () => void;
   onClosePreview?: () => void;
   // Threaded through to MapPreviewOverlay's own "Log in to add it" hint -
@@ -144,7 +145,8 @@ export interface MapViewProps {
   // {communityName}" button label.
   communityName?: string;
   // Fires when the overlay's own quick-add succeeds, so the caller can
-  // promote straight into the full ListingDetail (mirrors onOpenPreviewDetail's
-  // promotion pattern, just triggered by a successful add instead of a click).
+  // promote straight into the new Listing's full /location page (mirrors
+  // onOpenPreviewDetail's promotion pattern, just triggered by a
+  // successful add instead of a click).
   onPreviewAdded?: (listing: ListingWithLocation) => void;
 }
