@@ -66,6 +66,7 @@ export default function AddLocationModal({
   const [searching, setSearching] = useState(false);
   const [confirming, setConfirming] = useState<GooglePlaceResult | null>(null);
   const [confirmName, setConfirmName] = useState("");
+  const [confirmDescription, setConfirmDescription] = useState("");
 
   // Manual-entry path state (also used, pre-filled, after a map pick). Lat/
   // lng are never shown as fields - they're always either the tapped map
@@ -73,6 +74,7 @@ export default function AddLocationModal({
   // center, recorded silently.
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [description, setDescription] = useState("");
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
   const [googleMapsUri, setGoogleMapsUri] = useState<string | null>(null);
@@ -87,8 +89,10 @@ export default function AddLocationModal({
     setSuggestions([]);
     setConfirming(null);
     setConfirmName("");
+    setConfirmDescription("");
     setName("");
     setAddress("");
+    setDescription("");
     setLat("");
     setLng("");
     setGoogleMapsUri(null);
@@ -134,8 +138,10 @@ export default function AddLocationModal({
     setSuggestions([]);
     setConfirming(null);
     setConfirmName("");
+    setConfirmDescription("");
     setName("");
     setAddress("");
+    setDescription("");
     setGoogleMapsUri(null);
     setError(null);
     setLat(String(pickedCoords.lat));
@@ -193,6 +199,7 @@ export default function AddLocationModal({
         lat: confirming.lat,
         lng: confirming.lng,
         communityIds: selectedIds,
+        description: confirmDescription.trim() || undefined,
       })
       .then(() => {
         close();
@@ -200,7 +207,7 @@ export default function AddLocationModal({
       })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
-  }, [confirming, confirmName, selectedIds, close, onAdded]);
+  }, [confirming, confirmName, confirmDescription, selectedIds, close, onAdded]);
 
   const canSubmitManual = name.trim() !== "" && lat.trim() !== "" && lng.trim() !== "" && selectedIds.length > 0;
   const canSubmitSearch = confirmName.trim() !== "" && selectedIds.length > 0;
@@ -223,6 +230,7 @@ export default function AddLocationModal({
         lng: lngNum,
         googleMapsUrl: googleMapsUri ?? undefined,
         communityIds: selectedIds,
+        description: description.trim() || undefined,
       })
       .then(() => {
         close();
@@ -230,7 +238,7 @@ export default function AddLocationModal({
       })
       .catch((err) => setError(String(err)))
       .finally(() => setSubmitting(false));
-  }, [name, address, lat, lng, googleMapsUri, selectedIds, close, onAdded]);
+  }, [name, address, description, lat, lng, googleMapsUri, selectedIds, close, onAdded]);
 
   const communityPicker = (
     <View style={styles.communityRow}>
@@ -258,6 +266,14 @@ export default function AddLocationModal({
                   onChangeText={setConfirmName}
                 />
                 {confirming.address && <Text style={styles.address}>{confirming.address}</Text>}
+                <TextInput
+                  style={styles.descriptionInput}
+                  placeholder="Description (optional)"
+                  placeholderTextColor={colors.ink300}
+                  value={confirmDescription}
+                  onChangeText={setConfirmDescription}
+                  multiline
+                />
                 {communityPicker}
                 {error && <Text style={styles.error}>{error}</Text>}
                 <View style={styles.confirmRow}>
@@ -349,6 +365,14 @@ export default function AddLocationModal({
                 value={address}
                 onChangeText={setAddress}
               />
+              <TextInput
+                style={styles.descriptionInput}
+                placeholder="Description (optional)"
+                placeholderTextColor={colors.ink300}
+                value={description}
+                onChangeText={setDescription}
+                multiline
+              />
               {googleMapsUri && (
                 <Pressable style={styles.mapsLink} onPress={() => Linking.openURL(googleMapsUri)}>
                   <ArrowSquareOut size={13} weight="bold" color={colors.brandTerracottaDeep} />
@@ -420,6 +444,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.ink900,
     outlineWidth: 0,
+  },
+  // A secondary, optional field (same base look as `input`) - just taller
+  // and top-aligned for its multiline text.
+  descriptionInput: {
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink900,
+    outlineWidth: 0,
+    minHeight: 60,
+    textAlignVertical: "top",
   },
   searchRow: {
     flexDirection: "row",

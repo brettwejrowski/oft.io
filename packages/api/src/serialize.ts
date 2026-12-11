@@ -50,6 +50,7 @@ export function serializeListing(l: PrismaListing): Listing {
     communityId: l.communityId,
     createdById: l.createdById,
     score: l.score,
+    description: l.description,
     createdAt: l.createdAt.toISOString(),
   };
 }

@@ -57,6 +57,10 @@ export default function SearchResultDetail({
   // name can be tweaked before saving instead of being locked to whatever
   // Google called it.
   const [name, setName] = useState(result?.name ?? "");
+  // Optional, secondary to `name` - threaded into location.create as the
+  // new Listing's starting per-community description (see
+  // listing.updateDescription for editing it afterward).
+  const [description, setDescription] = useState("");
 
   // Lazy-fetched only for this one clicked result, not for every search
   // suggestion - mirrors fetchPlaceDetails's existing use in AddLocationModal.
@@ -69,6 +73,7 @@ export default function SearchResultDetail({
     setGoogleMapsUri(null);
     setSelectedIds([initialCommunityId]);
     setName(result?.name ?? "");
+    setDescription("");
 
     if (!result) return;
     let stale = false;
@@ -105,6 +110,7 @@ export default function SearchResultDetail({
         lat: result.lat,
         lng: result.lng,
         communityIds: selectedIds,
+        description: description.trim() || undefined,
       })
       .then(({ location, listings }) => {
         const matching = listings.find((l) => l.communityId === initialCommunityId) ?? listings[0];
@@ -153,6 +159,15 @@ export default function SearchResultDetail({
       )}
 
       <Text style={styles.meta}>Not yet on oft.io.</Text>
+
+      <TextInput
+        style={styles.descriptionInput}
+        placeholder="Description (optional)"
+        placeholderTextColor={colors.ink300}
+        value={description}
+        onChangeText={setDescription}
+        multiline
+      />
 
       {communityPicker}
 
@@ -266,6 +281,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.ink300,
     fontSize: 12,
+    marginTop: spacing.md,
+  },
+  // A secondary, optional field - plain, no border styling beyond the
+  // standard input look, matching AddLocationModal's own descriptionInput.
+  descriptionInput: {
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink900,
+    outlineWidth: 0,
+    minHeight: 60,
+    textAlignVertical: "top",
     marginTop: spacing.md,
   },
   communityRow: {

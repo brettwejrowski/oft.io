@@ -48,6 +48,10 @@ export const locationRouter = router({
         // existing placeId doesn't touch its existing links).
         googleMapsUrl: z.string().url().optional(),
         communityIds: z.array(z.string()).min(1),
+        // Optional per-Listing description, set at creation time (same
+        // text applied to every brand-new Listing this call creates) -
+        // editable afterward per-community via listing.updateDescription.
+        description: z.string().nullable().optional(),
       }),
     )
     .output(z.object({ location: locationSchema, listings: z.array(listingSchema) }))
@@ -102,7 +106,7 @@ export const locationRouter = router({
           }
 
           const listing = await prisma.listing.create({
-            data: { locationId: location.id, communityId, createdById: ctx.user.id, score: 1 },
+            data: { locationId: location.id, communityId, createdById: ctx.user.id, score: 1, description: input.description ?? null },
           });
           await prisma.vote.create({ data: { listingId: listing.id, userId: ctx.user.id, value: 1 } });
           return listing;

@@ -106,6 +106,13 @@ model Listing {
   communityId String
   createdById String
   score       Float     @default(0)
+  // Per-Listing, not per-Location (same reasoning as score/Vote/Comment,
+  // see this model's own doc comment above): the same physical place can
+  // read differently per Community - e.g. a bar described one way in
+  // "Dive Bars" and differently in "Pool Tables". Nullable/optional at
+  // creation (location.create, listing.addToCommunity) - edited via its
+  // own mutation, listing.updateDescription.
+  description String?
   createdAt   DateTime  @default(now())
   // Soft delete (Q3 follow-up): a submitter removing their own Listing - or
   // a Moderator removing it - tombstones it rather than hard-deleting, so

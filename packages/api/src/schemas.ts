@@ -64,6 +64,9 @@ export const listingSchema = z.object({
   communityId: z.string(),
   createdById: z.string(),
   score: z.number(),
+  // Per-Listing, not per-Location (see Listing's own doc comment in
+  // schema.prisma) - the same place can read differently per Community.
+  description: z.string().nullable(),
   createdAt: z.string().datetime(),
 });
 export type Listing = z.infer<typeof listingSchema>;

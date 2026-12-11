@@ -61,9 +61,14 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
   const [localScore, setLocalScore] = useState(0);
   const [displayName, setDisplayName] = useState("");
   const [displayAddress, setDisplayAddress] = useState<string | null>(null);
+  // Per-Listing, not per-Location (see Listing's own doc comment in
+  // schema.prisma) - saved separately from name/address below via its own
+  // mutation, listing.updateDescription, since it's a different model.
+  const [displayDescription, setDisplayDescription] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editAddress, setEditAddress] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
@@ -122,6 +127,7 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
     setLocalScore(listing.score);
     setDisplayName(listing.location.name);
     setDisplayAddress(listing.location.address);
+    setDisplayDescription(listing.description);
     setEditing(false);
     setError(null);
     refreshComments(listingId);
@@ -158,19 +164,27 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
   const startEdit = () => {
     setEditName(displayName);
     setEditAddress(displayAddress ?? "");
+    setEditDescription(displayDescription ?? "");
     setEditing(true);
   };
 
+  // Fires both mutations together (location.update for name/address,
+  // listing.updateDescription for the per-Listing description - different
+  // mutations hitting different models) and only exits edit mode once
+  // both resolve.
   const saveEdit = () => {
     const trimmedName = editName.trim();
     if (!trimmedName) return;
     setSavingEdit(true);
     setError(null);
-    trpc.location.update
-      .mutate({ locationId: listing.location.id, name: trimmedName, address: editAddress.trim() || null })
-      .then((updated) => {
-        setDisplayName(updated.name);
-        setDisplayAddress(updated.address);
+    Promise.all([
+      trpc.location.update.mutate({ locationId: listing.location.id, name: trimmedName, address: editAddress.trim() || null }),
+      trpc.listing.updateDescription.mutate({ listingId: listing.id, description: editDescription.trim() || null }),
+    ])
+      .then(([updatedLocation, updatedListing]) => {
+        setDisplayName(updatedLocation.name);
+        setDisplayAddress(updatedLocation.address);
+        setDisplayDescription(updatedListing.description);
         setEditing(false);
       })
       .catch((err) => setError(String(err)))
@@ -286,6 +300,18 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
         />
       ) : (
         displayAddress && <Text style={styles.address}>{displayAddress}</Text>
+      )}
+      {editing ? (
+        <TextInput
+          style={[styles.editInput, styles.editInputSpacing, styles.descriptionInput]}
+          value={editDescription}
+          onChangeText={setEditDescription}
+          placeholder="Description for this community (optional)"
+          placeholderTextColor={colors.ink300}
+          multiline
+        />
+      ) : (
+        displayDescription && <Text style={styles.description}>{displayDescription}</Text>
       )}
 
       {photoUrls.length === 1 && <Image source={{ uri: photoUrls[0] }} style={styles.photo} />}
@@ -536,6 +562,19 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   editInputSpacing: {
+    marginTop: spacing.xs,
+  },
+  // Taller than the single-line address input above it, since this is a
+  // multiline field.
+  descriptionInput: {
+    minHeight: 72,
+    textAlignVertical: "top",
+  },
+  // Plain-text display for displayDescription (editing's `off` state) -
+  // only rendered when a description exists (see the render logic above).
+  description: {
+    fontFamily: fonts.body,
+    color: colors.ink600,
     marginTop: spacing.xs,
   },
   editActionsRow: {

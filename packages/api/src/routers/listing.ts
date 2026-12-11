@@ -54,6 +54,28 @@ export const listingRouter = router({
       return serializeListing(listing);
     }),
 
+  // Per-Listing description (not per-Location - see Listing's own doc
+  // comment in schema.prisma): the same place can read differently per
+  // Community. Restricted to this specific Listing's own createdById -
+  // simpler and more directly correct than location.update's "any listing
+  // for this location" rule, since this edits one Listing's own field,
+  // not the shared Location.
+  updateDescription: protectedProcedure
+    .input(z.object({ listingId: z.string(), description: z.string().nullable() }))
+    .output(listingSchema)
+    .mutation(async ({ input, ctx }) => {
+      const listing = await prisma.listing.findUnique({ where: { id: input.listingId } });
+      if (!listing) throw new TRPCError({ code: "NOT_FOUND" });
+      if (listing.createdById !== ctx.user.id) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+      const updated = await prisma.listing.update({
+        where: { id: input.listingId },
+        data: { description: input.description },
+      });
+      return serializeListing(updated);
+    }),
+
   // After-the-fact moderation (Q3): any Moderator of the Listing's
   // Community can remove it - or, separately, the Listing's own submitter
   // can remove their own submission. The Location itself is untouched. A
