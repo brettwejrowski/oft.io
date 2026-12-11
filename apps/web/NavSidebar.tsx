@@ -96,6 +96,10 @@ export default function NavSidebar({ visible, onClose, user, onAuthChange, moder
           ))}
         </ScrollView>
       )}
+
+      <Pressable style={styles.row} onPress={() => goTo("/terms")}>
+        <Text style={styles.rowText}>Terms of Service</Text>
+      </Pressable>
     </View>
   );
 }

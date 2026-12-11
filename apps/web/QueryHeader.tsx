@@ -288,6 +288,14 @@ const styles = StyleSheet.create({
   // sits beside, not an action like CreateMenu's "+".
   hamburger: {
     padding: 2,
+    // Optical correction, same idea as `chevron`'s translateY below: this
+    // icon is a sibling of `textGroup` in the outer `row`, which centers
+    // it (a plain View has no text baseline to align by), but the
+    // wordmark/chevron/query text next to it sit on `textGroup`'s
+    // baseline alignment instead - which lands a bit lower than dead
+    // center. Nudge the icon down to match rather than restructuring the
+    // row's alignment model.
+    transform: [{ translateY: 2 }],
   },
   // Fraunces (the wordmark's display font) and Figtree (everything else
   // here) don't share a baseline at any shared line-height - their
@@ -323,10 +331,16 @@ const styles = StyleSheet.create({
   // Text fully transparent - the overlay below draws every visible
   // character instead, so a recognized community name can be colored
   // without the rest of the text changing.
+  // lineHeight is intentionally larger than fontSize (1.25x, the low end
+  // of the usual 1.2-1.4x range) - at lineHeight === fontSize there's no
+  // room below the baseline for descenders ("g", "y", "p", "j", "q"),
+  // which were getting clipped. Must stay equal to overlayText's
+  // lineHeight below so the overlay keeps lining up over the real
+  // (invisible) characters as you type.
   queryInput: {
     fontFamily: fonts.body,
     fontSize: 16,
-    lineHeight: 16,
+    lineHeight: 20,
     color: "transparent",
     outlineWidth: 0,
     ...Platform.select({ web: { caretColor: colors.ink900 }, default: {} }),
@@ -337,7 +351,7 @@ const styles = StyleSheet.create({
     right: 0,
     fontFamily: fonts.body,
     fontSize: 16,
-    lineHeight: 16,
+    lineHeight: 20,
   },
   overlayPlain: {
     color: colors.ink900,
