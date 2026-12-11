@@ -3,6 +3,7 @@ import { publicProcedure, router } from "../trpc.js";
 import { communitySchema, listingWithLocationSchema } from "../schemas.js";
 import { prisma } from "../store.js";
 import { serializeCommunity, serializeListing, serializeLocation } from "../serialize.js";
+import { communityVisibilityWhere } from "../communityAccess.js";
 
 // Q5: lightweight heuristic parsing, not an LLM call. "or" => union;
 // "with"/"and"/"at" (or no connector at all, a single term) => intersection.
@@ -29,13 +30,17 @@ export const searchRouter = router({
         listings: z.array(listingWithLocationSchema),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const { op, fragments } = splitQuery(input.query);
 
       // Same two-directional fuzzy match as the original in-memory
       // implementation (community name contains fragment, or vice
       // versa) - a full scan is fine at v1's community-count scale.
-      const allCommunities = await prisma.community.findMany();
+      // Visibility-filtered so a PENDING/REJECTED community (and its
+      // listings, resolved below) don't surface in site-wide search for
+      // anyone but its creator/moderators/admins (see
+      // docs/design/MODERATION_AND_ADMIN.md).
+      const allCommunities = await prisma.community.findMany({ where: communityVisibilityWhere(ctx.user) });
       const communities = fragments
         .map((fragment) => {
           const q = fragment.toLowerCase();

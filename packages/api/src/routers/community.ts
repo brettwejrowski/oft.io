@@ -1,9 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { protectedProcedure, publicProcedure, router } from "../trpc.js";
-import { communitySchema } from "../schemas.js";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "../trpc.js";
+import { communitySchema, communityStatusSchema } from "../schemas.js";
 import { prisma } from "../store.js";
 import { serializeCommunity } from "../serialize.js";
+import { canViewCommunity, communityVisibilityWhere } from "../communityAccess.js";
 
 // Same inline check as listing.ts's remove - no shared helper yet since
 // this is the only other place it's needed.
@@ -40,27 +41,32 @@ export const communityRouter = router({
   search: publicProcedure
     .input(z.object({ query: z.string() }))
     .output(z.array(communitySchema))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const q = input.query.trim();
-      const communities = await prisma.community.findMany(
-        q ? { where: { name: { contains: q, mode: "insensitive" } } } : undefined,
-      );
+      const communities = await prisma.community.findMany({
+        where: {
+          AND: [q ? { name: { contains: q, mode: "insensitive" } } : {}, communityVisibilityWhere(ctx.user)],
+        },
+      });
       return communities.map(serializeCommunity);
     }),
 
   bySlug: publicProcedure
     .input(z.object({ slug: z.string() }))
     .output(communitySchema.nullable())
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const community = await prisma.community.findUnique({ where: { slug: input.slug } });
-      return community ? serializeCommunity(community) : null;
+      if (!community || !(await canViewCommunity(community, ctx.user))) return null;
+      return serializeCommunity(community);
     }),
 
   related: publicProcedure
     .input(z.object({ communityId: z.string() }))
     .output(z.array(communitySchema))
-    .query(async ({ input }) => {
-      const others = await prisma.community.findMany({ where: { id: { not: input.communityId } } });
+    .query(async ({ input, ctx }) => {
+      const others = await prisma.community.findMany({
+        where: { AND: [{ id: { not: input.communityId } }, communityVisibilityWhere(ctx.user)] },
+      });
       const scored = await Promise.all(
         others.map(async (c) => ({ community: c, score: await relatedness(input.communityId, c.id) })),
       );
@@ -86,6 +92,7 @@ export const communityRouter = router({
           slug,
           name: input.name,
           description: input.description,
+          createdById: ctx.user.id,
           moderators: { create: { userId: ctx.user.id } },
         },
       });
@@ -212,11 +219,15 @@ export const communityRouter = router({
   suggestSimilar: publicProcedure
     .input(z.object({ name: z.string() }))
     .output(z.array(communitySchema))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const name = input.name.trim();
       if (!name) return [];
 
-      const communities = await prisma.community.findMany();
+      // Same visibility rule as search/related/bySlug (communityAccess.ts) -
+      // without this, an anonymous caller could learn a PENDING/REJECTED
+      // community's name/slug/description just by typing something close
+      // to it, defeating the point of hiding it elsewhere.
+      const communities = await prisma.community.findMany({ where: communityVisibilityWhere(ctx.user) });
       // Hand-tuned starting point, not a precise boundary: plain
       // character-bigram Dice is good at catching typos/near-misspellings
       // ("Mini Golf" / "Mimi Golf") but is too diffuse to catch two names
@@ -234,6 +245,24 @@ export const communityRouter = router({
         .sort((a, b) => b.score - a.score)
         .slice(0, 5)
         .map((r) => serializeCommunity(r.community));
+    }),
+
+  // Admin review queue (docs/design/MODERATION_AND_ADMIN.md) - every
+  // Community awaiting approval, regardless of who created it.
+  listPending: adminProcedure.output(z.array(communitySchema)).query(async () => {
+    const communities = await prisma.community.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" } });
+    return communities.map(serializeCommunity);
+  }),
+
+  setStatus: adminProcedure
+    .input(z.object({ communityId: z.string(), status: communityStatusSchema }))
+    .output(communitySchema)
+    .mutation(async ({ input }) => {
+      const community = await prisma.community.update({
+        where: { id: input.communityId },
+        data: { status: input.status },
+      });
+      return serializeCommunity(community);
     }),
 });
 

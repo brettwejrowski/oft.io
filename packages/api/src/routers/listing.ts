@@ -4,6 +4,7 @@ import { protectedProcedure, publicProcedure, router } from "../trpc.js";
 import { listingSchema, listingWithLocationSchema, mapBoundsSchema } from "../schemas.js";
 import { prisma } from "../store.js";
 import { serializeListing, serializeLocation } from "../serialize.js";
+import { canViewCommunity } from "../communityAccess.js";
 
 export const listingRouter = router({
   // Map-viewport query: all Listings for one Community, optionally
@@ -11,7 +12,16 @@ export const listingRouter = router({
   listByCommunity: publicProcedure
     .input(z.object({ communityId: z.string(), bounds: mapBoundsSchema.optional() }))
     .output(z.array(listingWithLocationSchema))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      // A PENDING/REJECTED Community's Listings are gated the same as the
+      // Community itself (see docs/design/MODERATION_AND_ADMIN.md) - a
+      // single status gate, not a second per-listing review queue.
+      const community = await prisma.community.findUnique({
+        where: { id: input.communityId },
+        select: { id: true, status: true, createdById: true },
+      });
+      if (!community || !(await canViewCommunity(community, ctx.user))) return [];
+
       const listings = await prisma.listing.findMany({
         where: {
           communityId: input.communityId,

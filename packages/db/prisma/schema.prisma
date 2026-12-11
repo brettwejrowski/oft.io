@@ -23,26 +23,50 @@ model User {
   // The Google "sub" claim (ADR-0003). Nullable because seed/dev users
   // may not have signed in via Google.
   googleId    String?  @unique
+  // Persisted from the verified Google ID token (see auth.ts's
+  // verifyGoogleIdToken/upsertUserFromGoogleProfile). Nullable for the
+  // same reason googleId is - pre-existing seed/dev users predate this
+  // column. Checked against ADMIN_EMAILS to decide adminProcedure access
+  // (see docs/design/MODERATION_AND_ADMIN.md) - not exposed on
+  // publicUserSchema.
+  email       String?
   createdAt   DateTime @default(now())
 
-  listings   Listing[]
-  votes      Vote[]
-  comments   Comment[]
-  moderators Moderator[]
-  reports    Report[]
+  listings          Listing[]
+  votes             Vote[]
+  comments          Comment[]
+  moderators        Moderator[]
+  reports           Report[]
+  createdCommunities Community[]
 
   @@map("users")
 }
 
+enum CommunityStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Community {
-  id          String   @id @default(cuid())
-  slug        String   @unique
+  id          String          @id @default(cuid())
+  slug        String          @unique
   name        String
   description String?
-  createdAt   DateTime @default(now())
+  // Site-wide admin approval gate (see docs/design/MODERATION_AND_ADMIN.md)
+  // - a PENDING/REJECTED Community is invisible to everyone except its
+  // creator, its Moderators, and admins. Defaults to PENDING on create.
+  status      CommunityStatus @default(PENDING)
+  // Nullable because pre-existing communities created before this column
+  // existed have no recorded creator. Set on community.create going
+  // forward; used (alongside Moderator) to decide pending-community
+  // visibility.
+  createdById String?
+  createdAt   DateTime        @default(now())
 
   listings   Listing[]
   moderators Moderator[]
+  createdBy  User?       @relation(fields: [createdById], references: [id])
 
   @@map("communities")
 }

@@ -12,11 +12,18 @@ import type { Community, ExternalLink, Location, Listing, Comment, User } from "
 // contract shapes in schemas.ts (ISO date strings, etc).
 
 export function serializeUser(u: PrismaUser): User {
-  return { id: u.id, displayName: u.displayName, avatarUrl: u.avatarUrl, googleId: u.googleId };
+  return { id: u.id, displayName: u.displayName, avatarUrl: u.avatarUrl, googleId: u.googleId, email: u.email };
 }
 
 export function serializeCommunity(c: PrismaCommunity): Community {
-  return { id: c.id, slug: c.slug, name: c.name, description: c.description, createdAt: c.createdAt.toISOString() };
+  return {
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    description: c.description,
+    status: c.status,
+    createdAt: c.createdAt.toISOString(),
+  };
 }
 
 export function serializeExternalLink(l: PrismaExternalLink): ExternalLink {

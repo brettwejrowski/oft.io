@@ -457,6 +457,12 @@ export default function CommunityScreen() {
         onLocationAdded={refresh}
       />
 
+      {community && community.status !== "APPROVED" && (
+        <View style={styles.pendingBanner}>
+          <Text style={styles.pendingBannerText}>Pending admin approval</Text>
+        </View>
+      )}
+
       {pickingOnMap && (
         <View style={styles.pickBanner}>
           <Text style={styles.pickBannerText}>Tap the map to place a pin</Text>
@@ -536,6 +542,28 @@ const styles = StyleSheet.create({
     bottom: spacing.xl,
     gap: spacing.sm + 2,
     alignItems: "center",
+  },
+  // Same floating-pill treatment as pickBanner below, just pinned higher
+  // (top: 16 vs pickBanner's top: 72) so the two never overlap on the
+  // rare occasion a moderator is picking a spot on a still-pending
+  // community.
+  pendingBanner: {
+    position: "absolute",
+    top: 16,
+    left: spacing.lg,
+    right: spacing.lg,
+    alignSelf: "center",
+    maxWidth: 420,
+    backgroundColor: colors.ink900,
+    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
+    alignItems: "center",
+  },
+  pendingBannerText: {
+    fontFamily: fonts.bodySemibold,
+    color: colors.surfaceCard,
+    fontSize: 14,
   },
   pickBanner: {
     position: "absolute",

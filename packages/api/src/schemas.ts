@@ -12,19 +12,29 @@ export const userSchema = z.object({
   // data in store.ts (created before OAuth existed) keeps type-checking
   // without being edited.
   googleId: z.string().nullable().optional(),
+  // Persisted from the verified Google profile (auth.ts) - checked
+  // against ADMIN_EMAILS for adminProcedure access. Not returned to
+  // clients (see publicUserSchema below) - same reasoning as googleId.
+  email: z.string().nullable().optional(),
 });
 export type User = z.infer<typeof userSchema>;
 
 // What routers/clients outside the auth module should actually see -
-// googleId is an internal lookup key, not public profile data.
-export const publicUserSchema = userSchema.omit({ googleId: true });
+// googleId is an internal lookup key, and email isn't public profile
+// data either (it'd leak other users' emails via e.g. moderation.review's
+// createdBy: publicUserSchema).
+export const publicUserSchema = userSchema.omit({ googleId: true, email: true });
 export type PublicUser = z.infer<typeof publicUserSchema>;
+
+export const communityStatusSchema = z.enum(["PENDING", "APPROVED", "REJECTED"]);
+export type CommunityStatus = z.infer<typeof communityStatusSchema>;
 
 export const communitySchema = z.object({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  status: communityStatusSchema,
   createdAt: z.string().datetime(),
 });
 export type Community = z.infer<typeof communitySchema>;
@@ -96,6 +106,26 @@ export type ReportTargetType = z.infer<typeof reportTargetTypeSchema>;
 
 export const reportReasonSchema = z.enum(["SPAM", "INAPPROPRIATE", "VIOLENCE", "OTHER"]);
 export type ReportReason = z.infer<typeof reportReasonSchema>;
+
+export const reportStatusSchema = z.enum(["OPEN", "RESOLVED"]);
+export type ReportStatus = z.infer<typeof reportStatusSchema>;
+
+// The admin review queue's shape (report.listOpen) - targetId isn't a FK
+// (see Report's schema.prisma comment), so targetName is resolved
+// separately per targetType and is nullable in case the Location/
+// Community itself no longer exists.
+export const reportWithContextSchema = z.object({
+  id: z.string(),
+  targetType: reportTargetTypeSchema,
+  targetId: z.string(),
+  targetName: z.string().nullable(),
+  reason: reportReasonSchema,
+  details: z.string().nullable(),
+  status: reportStatusSchema,
+  createdAt: z.string().datetime(),
+  reporter: publicUserSchema,
+});
+export type ReportWithContext = z.infer<typeof reportWithContextSchema>;
 
 export const mapBoundsSchema = z.object({
   north: z.number(),

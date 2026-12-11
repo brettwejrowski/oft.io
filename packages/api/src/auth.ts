@@ -6,11 +6,21 @@ import { prisma } from "./store.js";
 import { serializeUser } from "./serialize.js";
 import type { PublicUser, User } from "./schemas.js";
 
-// Mirrors publicUserSchema.omit({ googleId: true }) for the plain-HTTP
-// /auth/* responses, which bypass tRPC's `.output()` zod stripping.
+// Mirrors publicUserSchema.omit({ googleId: true, email: true }) for the
+// plain-HTTP /auth/* responses, which bypass tRPC's `.output()` zod
+// stripping.
 export function publicUserFrom(user: User): PublicUser {
-  const { googleId: _googleId, ...publicUser } = user;
+  const { googleId: _googleId, email: _email, ...publicUser } = user;
   return publicUser;
+}
+
+// Comma-separated allowlist, same parsing convention as ALLOWED_ORIGINS
+// (server.ts). Unset means no admins at all, not "everyone is an admin".
+const ADMIN_EMAILS = process.env.ADMIN_EMAILS?.split(",").map((e) => e.trim().toLowerCase());
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  if (!email || !ADMIN_EMAILS) return false;
+  return ADMIN_EMAILS.includes(email.toLowerCase());
 }
 
 export const SESSION_COOKIE_NAME = "oft_session";
@@ -64,12 +74,13 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleProfil
 export async function upsertUserFromGoogleProfile(profile: GoogleProfile): Promise<User> {
   const user = await prisma.user.upsert({
     where: { googleId: profile.googleId },
-    update: { displayName: profile.name, avatarUrl: profile.picture },
+    update: { displayName: profile.name, avatarUrl: profile.picture, email: profile.email ?? null },
     create: {
       id: `user_${crypto.randomUUID()}`,
       googleId: profile.googleId,
       displayName: profile.name,
       avatarUrl: profile.picture,
+      email: profile.email ?? null,
     },
   });
   return serializeUser(user);
