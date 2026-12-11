@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, Pressable, View, useWindowDimensions } from "react-native";
-import type { PublicUser } from "@oft/api";
+import type { Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapBounds, MapListing, MapPreviewTarget, MapViewProps, MarkerKind } from "../Map.types";
@@ -9,7 +9,6 @@ import ListingDetail from "../ListingDetail";
 import SearchResultDetail from "../SearchResultDetail";
 import CreateMenu from "../CreateMenu";
 import ModeratePanel from "../ModeratePanel";
-import MergeCommunityModal from "../MergeCommunityModal";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import SearchMapBar from "../SearchMapBar";
@@ -40,7 +39,7 @@ export default function CommunityScreen() {
   const [community, setCommunity] = useState<Community>(null);
   const [listings, setListings] = useState<Listings>([]);
   const [notFound, setNotFound] = useState(false);
-  const [user, setUser] = useState<PublicUser | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
@@ -48,7 +47,6 @@ export default function CommunityScreen() {
   const [query, setQuery] = useState("");
   const [isModerator, setIsModerator] = useState(false);
   const [moderateOpen, setModerateOpen] = useState(false);
-  const [mergeVisible, setMergeVisible] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchResults, setSearchResults] = useState<GooglePlaceResult[]>([]);
   // A search-result pin that isn't a saved Listing here yet - opens
@@ -88,6 +86,13 @@ export default function CommunityScreen() {
     trpc.community.search.query({ query: "" }).then(setAllCommunities).catch(() => {});
   }, []);
 
+  // AuthButton/CreateMenu etc. only ever hand back a PublicUser (login/
+  // logout never produce the richer Me shape user.me returns) - this cast
+  // is safe for the fields they actually set; email/isAdmin just go back
+  // to their defaults until the next me.query() (e.g. a reload) repopulates
+  // them.
+  const handleAuthChange = useCallback((u: PublicUser | null) => setUser(u as Me | null), []);
+
   const refresh = useCallback(() => {
     if (!slug) return;
     setNotFound(false);
@@ -112,10 +117,9 @@ export default function CommunityScreen() {
     refresh();
   }, [refresh]);
 
-  // Gates both moderator-only controls (the "Moderate" FAB and the merge
-  // FAB) - fetched once a logged-in user and the community are both
-  // known, rather than speculatively fetching moderator-only data just to
-  // see if it 403s.
+  // Gates the moderator-only "Moderate" control - fetched once a logged-in
+  // user and the community are both known, rather than speculatively
+  // fetching moderator-only data just to see if it 403s.
   useEffect(() => {
     if (!user || !community) {
       setIsModerator(false);
@@ -304,11 +308,6 @@ export default function CommunityScreen() {
     setModerateOpen(true);
   }, []);
 
-  const openMerge = useCallback(() => {
-    setSidebarOpen(false);
-    setMergeVisible(true);
-  }, []);
-
   const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
     setPickingOnMap(false);
     setPickedCoords({ ...coords, placeId });
@@ -418,7 +417,7 @@ export default function CommunityScreen() {
           user={user}
           onOpenPreviewDetail={handleOpenPreviewDetail}
           onClosePreview={() => setPreviewTarget(null)}
-          onAuthChange={setUser}
+          onAuthChange={handleAuthChange}
           communityId={community?.id}
           communityName={community?.name}
           onPreviewAdded={handlePreviewAdded}
@@ -432,14 +431,14 @@ export default function CommunityScreen() {
         visible={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         user={user}
-        onAuthChange={setUser}
-        moderator={community && isModerator ? { communityName: community.name, onOpenModerate: openModerate, onOpenMerge: openMerge } : undefined}
+        onAuthChange={handleAuthChange}
+        moderator={community && isModerator ? { communityName: community.name, onOpenModerate: openModerate } : undefined}
       />
       <ListingDetail
         listing={selectedListing}
         user={user}
         onClose={() => setSelectedListing(null)}
-        onAuthChange={setUser}
+        onAuthChange={handleAuthChange}
         onListingDeleted={refresh}
         communities={allCommunities}
       />
@@ -451,7 +450,7 @@ export default function CommunityScreen() {
           user={user}
           onClose={() => setSearchResultPreview(null)}
           onAdded={handleSearchResultAdded}
-          onAuthChange={setUser}
+          onAuthChange={handleAuthChange}
         />
       )}
       {community && (
@@ -479,7 +478,7 @@ export default function CommunityScreen() {
         onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
-        onAuthChange={setUser}
+        onAuthChange={handleAuthChange}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         center={mapCenter}
         onLocationAdded={refresh}
@@ -507,7 +506,7 @@ export default function CommunityScreen() {
             defaultCommunityIds={[community.id]}
             center={mapCenter}
             user={user}
-            onAuthChange={setUser}
+            onAuthChange={handleAuthChange}
             onCommunityCreated={(c) => router.push(`/${c.slug}`)}
             onLocationAdded={refresh}
             pickedCoords={pickedCoords}
@@ -524,17 +523,6 @@ export default function CommunityScreen() {
           onAreaFound={setPanTo}
         />
       </View>
-
-      {community && (
-        <MergeCommunityModal
-          communityId={community.id}
-          communityName={community.name}
-          visible={mergeVisible}
-          onClose={() => setMergeVisible(false)}
-          onMerged={(survivingSlug) => router.replace(`/${survivingSlug}`)}
-          user={user}
-        />
-      )}
     </View>
   );
 }

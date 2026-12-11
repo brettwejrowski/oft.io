@@ -1,7 +1,7 @@
-import { ArrowsMerge, ShieldCheck, X } from "phosphor-react-native";
+import { ShieldCheck, X } from "phosphor-react-native";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import type { PublicUser } from "@oft/api";
+import type { Me, PublicUser } from "@oft/api";
 import AuthButton from "./AuthButton";
 import { getRecents } from "./recentHistory";
 import { colors, fonts, spacing, tracking } from "./theme";
@@ -13,7 +13,13 @@ const SIDEBAR_WIDTH = 300;
 export interface NavSidebarProps {
   visible: boolean;
   onClose: () => void;
-  user: PublicUser | null;
+  // Me, not PublicUser - this is the one place the signed-in user's own
+  // email/isAdmin (user.me's extra fields, see schemas.ts) actually get
+  // used, to show the Admin link only to admins and the user their own
+  // email. onAuthChange stays PublicUser - it's just forwarded straight
+  // into AuthButton below, which only ever hands back a PublicUser
+  // (login/logout never return the richer Me shape).
+  user: Me | null;
   onAuthChange: (user: PublicUser | null) => void;
   // Omitted entirely on /search (which spans multiple communities, each
   // possibly moderated by someone different - there's no single sensible
@@ -22,7 +28,6 @@ export interface NavSidebarProps {
   moderator?: {
     communityName: string;
     onOpenModerate: () => void;
-    onOpenMerge: () => void;
   };
 }
 
@@ -55,6 +60,7 @@ export default function NavSidebar({ visible, onClose, user, onAuthChange, moder
 
       <Text style={styles.sectionHeading}>Account</Text>
       <AuthButton user={user} onAuthChange={onAuthChange} variant="inline" />
+      {user?.email && <Text style={styles.email}>{user.email}</Text>}
 
       {moderator && (
         <>
@@ -68,16 +74,6 @@ export default function NavSidebar({ visible, onClose, user, onAuthChange, moder
           >
             <ShieldCheck size={16} weight="bold" color={colors.ink600} />
             <Text style={styles.rowText}>Moderate {moderator.communityName}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.row}
-            onPress={() => {
-              onClose();
-              moderator.onOpenMerge();
-            }}
-          >
-            <ArrowsMerge size={16} weight="bold" color={colors.ink600} />
-            <Text style={styles.rowText}>Merge into another community</Text>
           </Pressable>
         </>
       )}
@@ -97,9 +93,11 @@ export default function NavSidebar({ visible, onClose, user, onAuthChange, moder
         </ScrollView>
       )}
 
-      <Pressable style={styles.row} onPress={() => goTo("/admin")}>
-        <Text style={styles.rowText}>Admin</Text>
-      </Pressable>
+      {user?.isAdmin && (
+        <Pressable style={styles.row} onPress={() => goTo("/admin")}>
+          <Text style={styles.rowText}>Admin</Text>
+        </Pressable>
+      )}
 
       <Pressable style={styles.row} onPress={() => goTo("/terms")}>
         <Text style={styles.rowText}>Terms of Service</Text>
@@ -159,6 +157,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     color: colors.ink900,
+  },
+  // Sits right under AuthButton's own name line - secondary color/size so
+  // it reads as metadata, not another name.
+  email: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink600,
   },
   recentList: {
     flexGrow: 0,

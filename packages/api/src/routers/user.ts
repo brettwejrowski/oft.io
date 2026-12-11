@@ -1,9 +1,15 @@
 import { publicProcedure, router } from "../trpc.js";
-import { publicUserSchema } from "../schemas.js";
+import { isAdminEmail } from "../auth.js";
+import { meSchema } from "../schemas.js";
 
 export const userRouter = router({
   // null when logged out - browsing/searching never require auth.
-  // publicUserSchema strips googleId - that's an internal lookup key, not
-  // profile data a client should ever see.
-  me: publicProcedure.output(publicUserSchema.nullable()).query(({ ctx }) => ctx.user),
+  // meSchema strips googleId (an internal lookup key) the same way
+  // publicUserSchema does, but - unlike publicUserSchema - keeps email and
+  // adds isAdmin, since this is the caller looking at their OWN account,
+  // not another user's public profile.
+  me: publicProcedure.output(meSchema.nullable()).query(({ ctx }) => {
+    if (!ctx.user) return null;
+    return { ...ctx.user, email: ctx.user.email ?? null, isAdmin: isAdminEmail(ctx.user.email) };
+  }),
 });

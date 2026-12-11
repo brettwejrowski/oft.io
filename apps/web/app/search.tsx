@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import type { PublicUser } from "@oft/api";
+import type { Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import type { MapListing, MapViewProps } from "../Map.types";
@@ -37,7 +37,7 @@ export default function Search() {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [user, setUser] = useState<PublicUser | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [allCommunities, setAllCommunities] = useState<AllCommunities>([]);
   const [pickingOnMap, setPickingOnMap] = useState(false);
@@ -65,6 +65,13 @@ export default function Search() {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
     trpc.community.search.query({ query: "" }).then(setAllCommunities).catch(() => {});
   }, []);
+
+  // AuthButton/CreateMenu etc. only ever hand back a PublicUser (login/
+  // logout never produce the richer Me shape user.me returns) - this cast
+  // is safe for the fields they actually set; email/isAdmin just go back
+  // to their defaults until the next me.query() (e.g. a reload) repopulates
+  // them.
+  const handleAuthChange = useCallback((u: PublicUser | null) => setUser(u as Me | null), []);
 
   // Pulled out of the debounced effect so "Add a location" can re-run it
   // directly once a new listing exists, without waiting on a query edit.
@@ -193,12 +200,12 @@ export default function Search() {
       {/* Before QueryHeader in paint order, not after - the docked panels
           run full-height and the header needs to paint over their top
           edge, not the other way around. */}
-      <NavSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user} onAuthChange={setUser} />
+      <NavSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user} onAuthChange={handleAuthChange} />
       <ListingDetail
         listing={selectedListing}
         user={user}
         onClose={() => setSelectedListing(null)}
-        onAuthChange={setUser}
+        onAuthChange={handleAuthChange}
         onListingDeleted={runSearch}
         communities={allCommunities}
       />
@@ -209,7 +216,7 @@ export default function Search() {
         onSubmit={handleQuerySubmit}
         communities={allCommunities}
         user={user}
-        onAuthChange={setUser}
+        onAuthChange={handleAuthChange}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         loading={loading}
         error={error}

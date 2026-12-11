@@ -26,6 +26,16 @@ export type User = z.infer<typeof userSchema>;
 export const publicUserSchema = userSchema.omit({ googleId: true, email: true });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 
+// The signed-in user's view of themselves (user.me only) - the one place
+// email/admin-status are allowed back onto the wire, since both are about
+// the caller's own account, never shown for any OTHER user (see
+// publicUserSchema above).
+export const meSchema = publicUserSchema.extend({
+  email: z.string().nullable(),
+  isAdmin: z.boolean(),
+});
+export type Me = z.infer<typeof meSchema>;
+
 export const communityStatusSchema = z.enum(["PENDING", "APPROVED", "REJECTED"]);
 export type CommunityStatus = z.infer<typeof communityStatusSchema>;
 

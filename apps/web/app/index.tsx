@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { MagnifyingGlass, PencilSimple, Plus, WarningCircle } from "phosphor-react-native";
-import type { Community, PublicUser } from "@oft/api";
+import { List, MagnifyingGlass, PencilSimple, Plus, WarningCircle } from "phosphor-react-native";
+import type { Community, Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
 import MapView from "../Map";
 import AuthButton from "../AuthButton";
 import CommunityPill from "../CommunityPill";
 import CreateCommunityModal from "../CreateCommunityModal";
 import CreateMenu from "../CreateMenu";
+import NavSidebar from "../NavSidebar";
 import Wordmark from "../Wordmark";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
 import { getLastViewport } from "../mapViewport";
@@ -31,9 +32,10 @@ export default function Home() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [communities, setCommunities] = useState<Communities>([]);
   const [communitiesLoaded, setCommunitiesLoaded] = useState(false);
-  const [user, setUser] = useState<PublicUser | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
   const [createVisible, setCreateVisible] = useState(false);
   const [createInitialName, setCreateInitialName] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Seeded from wherever the map was last actually looking (see
   // mapViewport.ts), same mechanism [slug].tsx/search.tsx use for their own
@@ -55,6 +57,13 @@ export default function Home() {
       .finally(() => setCommunitiesLoaded(true));
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
   }, []);
+
+  // AuthButton/CreateMenu etc. only ever hand back a PublicUser (login/
+  // logout never produce the richer Me shape user.me returns) - this cast
+  // is safe for the fields they actually set; email/isAdmin just go back
+  // to their defaults until the next me.query() (e.g. a reload) repopulates
+  // them.
+  const handleAuthChange = useCallback((u: PublicUser | null) => setUser(u as Me | null), []);
 
   const openCreate = useCallback((initialName: string) => {
     setCreateInitialName(initialName);
@@ -162,19 +171,26 @@ export default function Home() {
       </View>
 
       <View style={styles.topBar}>
-        <CreateMenu
-          communities={communities}
-          defaultCommunityIds={[]}
-          center={center}
-          user={user}
-          onAuthChange={setUser}
-          onCommunityCreated={handleCreated}
-          onLocationAdded={() => {}}
-          size="small"
-          menuPlacement="below"
-        />
-        <AuthButton user={user} onAuthChange={setUser} />
+        <Pressable onPress={() => setSidebarOpen((open) => !open)} hitSlop={8} style={styles.hamburger}>
+          <List size={20} weight="bold" color={colors.ink900} />
+        </Pressable>
+        <View style={styles.topBarRight}>
+          <CreateMenu
+            communities={communities}
+            defaultCommunityIds={[]}
+            center={center}
+            user={user}
+            onAuthChange={handleAuthChange}
+            onCommunityCreated={handleCreated}
+            onLocationAdded={() => {}}
+            size="small"
+            menuPlacement="below"
+          />
+          <AuthButton user={user} onAuthChange={handleAuthChange} />
+        </View>
       </View>
+
+      <NavSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user} onAuthChange={handleAuthChange} />
 
       <View style={styles.hero} pointerEvents="box-none">
         <View style={styles.heroLogo}>
@@ -316,9 +332,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
     flexDirection: "row",
-    justifyContent: "flex-end",
+    justifyContent: "space-between",
     alignItems: "center",
     gap: spacing.sm,
+  },
+  topBarRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  // Same look as QueryHeader's own hamburger (its own styles.hamburger) -
+  // a plain icon press, not a filled button.
+  hamburger: {
+    padding: 2,
   },
   // Still centered, but an asymmetric top padding (subtracted before
   // centering kicks in) nudges that centered position down the page,
