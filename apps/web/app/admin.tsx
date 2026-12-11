@@ -76,68 +76,70 @@ export default function AdminScreen() {
 
   return (
     <View style={styles.container}>
-      <Pressable style={styles.back} onPress={() => router.push("/")}>
-        <Text style={styles.backText}>Back to home</Text>
-      </Pressable>
-      <Text style={styles.title}>Admin review</Text>
-
-      {error && <Text style={styles.error}>{error}</Text>}
-
-      <View style={styles.tabRow}>
-        <Pressable style={[styles.tab, tab === "communities" && styles.tabActive]} onPress={() => setTab("communities")}>
-          <Text style={[styles.tabText, tab === "communities" && styles.tabTextActive]}>
-            Pending communities ({pending.length})
-          </Text>
+      <View style={styles.content}>
+        <Pressable style={styles.back} onPress={() => router.push("/")}>
+          <Text style={styles.backText}>Back to home</Text>
         </Pressable>
-        <Pressable style={[styles.tab, tab === "reports" && styles.tabActive]} onPress={() => setTab("reports")}>
-          <Text style={[styles.tabText, tab === "reports" && styles.tabTextActive]}>Open reports ({reports.length})</Text>
-        </Pressable>
-      </View>
+        <Text style={styles.title}>Admin review</Text>
 
-      <ScrollView style={styles.list}>
-        {tab === "communities" ? (
-          pending.length === 0 ? (
-            <Text style={styles.meta}>No communities awaiting approval.</Text>
+        {error && <Text style={styles.error}>{error}</Text>}
+
+        <View style={styles.tabRow}>
+          <Pressable style={[styles.tab, tab === "communities" && styles.tabActive]} onPress={() => setTab("communities")}>
+            <Text style={[styles.tabText, tab === "communities" && styles.tabTextActive]}>
+              Pending communities ({pending.length})
+            </Text>
+          </Pressable>
+          <Pressable style={[styles.tab, tab === "reports" && styles.tabActive]} onPress={() => setTab("reports")}>
+            <Text style={[styles.tabText, tab === "reports" && styles.tabTextActive]}>Open reports ({reports.length})</Text>
+          </Pressable>
+        </View>
+
+        <ScrollView style={styles.list}>
+          {tab === "communities" ? (
+            pending.length === 0 ? (
+              <Text style={styles.meta}>No communities awaiting approval.</Text>
+            ) : (
+              pending.map((c) => (
+                <View key={c.id} style={styles.row}>
+                  <View style={styles.rowInfo}>
+                    <Text style={styles.rowTitle}>{c.name}</Text>
+                    <Text style={styles.rowMeta}>/{c.slug}</Text>
+                  </View>
+                  <View style={styles.actions}>
+                    <Pressable onPress={() => setStatus(c.id, "APPROVED")} hitSlop={8}>
+                      <Text style={styles.approveText}>Approve</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setStatus(c.id, "REJECTED")} hitSlop={8}>
+                      <Text style={styles.removeText}>Reject</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))
+            )
+          ) : reports.length === 0 ? (
+            <Text style={styles.meta}>No open reports.</Text>
           ) : (
-            pending.map((c) => (
-              <View key={c.id} style={styles.row}>
+            reports.map((r) => (
+              <View key={r.id} style={styles.row}>
                 <View style={styles.rowInfo}>
-                  <Text style={styles.rowTitle}>{c.name}</Text>
-                  <Text style={styles.rowMeta}>/{c.slug}</Text>
+                  <Text style={styles.rowTitle}>
+                    {r.targetType === "LOCATION" ? "Location" : "Community"}: {r.targetName ?? "(deleted)"}
+                  </Text>
+                  <Text style={styles.rowSubtitle}>
+                    {r.reason}
+                    {r.details ? ` — ${r.details}` : ""}
+                  </Text>
+                  <Text style={styles.rowMeta}>Reported by {r.reporter.displayName}</Text>
                 </View>
-                <View style={styles.actions}>
-                  <Pressable onPress={() => setStatus(c.id, "APPROVED")} hitSlop={8}>
-                    <Text style={styles.approveText}>Approve</Text>
-                  </Pressable>
-                  <Pressable onPress={() => setStatus(c.id, "REJECTED")} hitSlop={8}>
-                    <Text style={styles.removeText}>Reject</Text>
-                  </Pressable>
-                </View>
+                <Pressable onPress={() => resolveReport(r.id)} hitSlop={8}>
+                  <Text style={styles.approveText}>Resolve</Text>
+                </Pressable>
               </View>
             ))
-          )
-        ) : reports.length === 0 ? (
-          <Text style={styles.meta}>No open reports.</Text>
-        ) : (
-          reports.map((r) => (
-            <View key={r.id} style={styles.row}>
-              <View style={styles.rowInfo}>
-                <Text style={styles.rowTitle}>
-                  {r.targetType === "LOCATION" ? "Location" : "Community"}: {r.targetName ?? "(deleted)"}
-                </Text>
-                <Text style={styles.rowSubtitle}>
-                  {r.reason}
-                  {r.details ? ` — ${r.details}` : ""}
-                </Text>
-                <Text style={styles.rowMeta}>Reported by {r.reporter.displayName}</Text>
-              </View>
-              <Pressable onPress={() => resolveReport(r.id)} hitSlop={8}>
-                <Text style={styles.approveText}>Resolve</Text>
-              </Pressable>
-            </View>
-          ))
-        )}
-      </ScrollView>
+          )}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -146,6 +148,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.surfaceBg,
+  },
+  content: {
+    flex: 1,
     paddingTop: 72,
     paddingHorizontal: spacing.xl,
     maxWidth: 640,
