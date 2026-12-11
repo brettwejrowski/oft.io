@@ -57,6 +57,14 @@ services:
       # the same Google OAuth client id already used in local dev.
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Not a secret (just an email address, not a credential) - safe to
+      # commit directly rather than sync: false. Only takes effect for a
+      # user whose own User.email is populated, which only happens once
+      # they've actually signed in via Google after this feature existed -
+      # a pre-existing session predating it may need to log out and back
+      # in once for this to take effect.
+      - key: ADMIN_EMAILS
+        value: brett@wejrowski.com
 
   # The Expo web app, exported to a static bundle and served directly.
   - type: web
