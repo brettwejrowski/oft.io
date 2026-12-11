@@ -11,6 +11,7 @@ import { StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { MapListing, MapViewProps, MarkerKind } from "./Map.types";
 import MapPreviewOverlay from "./MapPreviewOverlay";
+import { setLastViewport } from "./mapViewport";
 import { colors, fonts } from "./theme";
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -572,15 +573,26 @@ function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
 // comment on MapViewProps) on "idle" rather than "bounds_changed" -
 // "bounds_changed" fires continuously mid-drag/zoom, which would spam the
 // caller with intermediate viewports instead of the one the user actually
-// settled on.
+// settled on. Also mirrors the settled center/zoom into mapViewport.ts
+// regardless of whether a caller even passed onBoundsChanged - that's what
+// lets a fresh mount of a *different* page (app/[slug].tsx, app/search.tsx)
+// pick up wherever this map was last actually looking, instead of always
+// falling back to its own computed default (see those files' initialViewport
+// state). Runs for every map, including the home page's non-interactive
+// backdrop - its controlled `center` prop still settles into an "idle" once
+// geolocation (or a manual location edit) resolves, which is exactly the
+// resolved location bug 2 needs to carry forward.
 function MapBoundsReporter({ onBoundsChanged }: { onBoundsChanged: MapViewProps["onBoundsChanged"] }) {
   const map = useMap();
 
   useEffect(() => {
-    if (!map || !onBoundsChanged) return;
+    if (!map) return;
     const listener = map.addListener("idle", () => {
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      if (center) setLastViewport({ lat: center.lat(), lng: center.lng(), zoom });
       const bounds = map.getBounds()?.toJSON();
-      if (bounds) onBoundsChanged(bounds);
+      if (bounds) onBoundsChanged?.(bounds);
     });
     return () => listener.remove();
   }, [map, onBoundsChanged]);
@@ -648,7 +660,7 @@ export default function MapView({
           {...(interactive
             ? { defaultCenter: { lat: initialRegion.lat, lng: initialRegion.lng } }
             : { center: { lat: initialRegion.lat, lng: initialRegion.lng } })}
-          defaultZoom={13}
+          defaultZoom={initialRegion.zoom ?? 13}
           gestureHandling={interactive ? "greedy" : "none"}
           disableDefaultUI={!interactive}
           zoomControl={interactive}

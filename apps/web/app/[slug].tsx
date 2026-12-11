@@ -13,6 +13,7 @@ import MergeCommunityModal from "../MergeCommunityModal";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
 import SearchMapBar from "../SearchMapBar";
+import { getLastViewport } from "../mapViewport";
 import { fetchPlaceDetails, type GooglePlaceResult } from "../places";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent, recordRecentCommunityId } from "../recentHistory";
@@ -60,6 +61,18 @@ export default function CommunityScreen() {
   // into SearchMapBar so "search the map" can restrict to what's actually
   // on screen instead of a static community-center guess.
   const [mapBounds, setMapBounds] = useState<MapBounds | undefined>(undefined);
+  // The map's *viewport* - read once, from wherever the map was last
+  // actually looking (see mapViewport.ts), and never recomputed after that.
+  // Deliberately a separate piece of state from `mapCenter` below: that one
+  // keeps tracking each community's listing centroid for the legitimate,
+  // unrelated things it feeds (CreateMenu/QueryHeader's "new location"
+  // default coordinates, SearchMapBar's search bias) - this one exists
+  // purely so MapView's initialRegion (itself a one-time initial value, see
+  // Map.web.tsx) isn't fed a fresh "centroid of whichever community just
+  // loaded" on every community switch, which is what used to make editing
+  // the header's query or landing on a new community visibly recenter the
+  // map out from under the user.
+  const [initialViewport] = useState(() => getLastViewport() ?? DEFAULT_CENTER);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -353,7 +366,7 @@ export default function CommunityScreen() {
           listings={mapListings}
           searchResults={searchMapListings}
           communityMaxScore={communityMaxScore}
-          initialRegion={mapCenter}
+          initialRegion={initialViewport}
           // An open previewTarget counts as "active" too, same as the full
           // info box - by construction only one of previewTarget/
           // selectedListing/searchResultPreview is ever non-null at once.

@@ -55,7 +55,11 @@ export interface MapViewProps {
   // internal max-score computation can be missing exactly the listing in
   // question.
   communityMaxScore?: number;
-  initialRegion: { lat: number; lng: number };
+  // zoom is optional - most callers only ever cared about the initial
+  // center (defaultZoom's own 13 covered the rest); it's read here too so a
+  // viewport carried over via mapViewport.ts (see Map.web.tsx) can restore
+  // the zoom level the user actually had, not just the lat/lng.
+  initialRegion: { lat: number; lng: number; zoom?: number };
   // The listing whose detail sidebar is currently open, if any - that one
   // marker gets the "selected" treatment (bigger, haloed) so it's obvious
   // which pin the sidebar belongs to. Ignored when the id isn't in

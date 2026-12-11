@@ -8,6 +8,7 @@ import type { MapListing } from "../Map.types";
 import ListingDetail from "../ListingDetail";
 import NavSidebar from "../NavSidebar";
 import QueryHeader from "../QueryHeader";
+import { getLastViewport } from "../mapViewport";
 import { fuzzyMatchCommunity } from "../queryHighlight";
 import { recordRecent } from "../recentHistory";
 import { colors, fonts, spacing } from "../theme";
@@ -40,6 +41,13 @@ export default function Search() {
   const [pickingOnMap, setPickingOnMap] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number; placeId?: string } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // The map's *viewport* - read once from wherever the map was last
+  // actually looking (see mapViewport.ts and [slug].tsx's identical
+  // comment), kept deliberately separate from `mapCenter` below (which
+  // keeps reacting to the current result set for QueryHeader's "new
+  // location" default coordinates) so resolving a new/different community
+  // while typing doesn't drag MapView's one-time initialRegion along with it.
+  const [initialViewport] = useState(() => getLastViewport() ?? DEFAULT_CENTER);
 
   useEffect(() => {
     trpc.user.me.query().then(setUser).catch(() => setUser(null));
@@ -155,7 +163,7 @@ export default function Search() {
       <View style={StyleSheet.absoluteFill}>
         <MapView
           listings={mapListings}
-          initialRegion={mapCenter}
+          initialRegion={initialViewport}
           selectedListingId={selectedListing?.id}
           onMarkerPress={handleMarkerPress}
           onMapPress={pickingOnMap ? handleMapPress : undefined}

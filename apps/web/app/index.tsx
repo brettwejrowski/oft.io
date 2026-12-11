@@ -12,6 +12,7 @@ import CreateCommunityModal from "../CreateCommunityModal";
 import CreateMenu from "../CreateMenu";
 import Wordmark from "../Wordmark";
 import { forwardGeocode, reverseGeocode } from "../geocoding";
+import { getLastViewport } from "../mapViewport";
 import { buildCommunityNameRegex, computeGhostCompletion, hasConnector, splitIntoOverlaySegments } from "../queryHighlight";
 import { colors, fonts, radius, spacing } from "../theme";
 
@@ -34,7 +35,13 @@ export default function Home() {
   const [createVisible, setCreateVisible] = useState(false);
   const [createInitialName, setCreateInitialName] = useState("");
 
-  const [center, setCenter] = useState(DEFAULT_CENTER);
+  // Seeded from wherever the map was last actually looking (see
+  // mapViewport.ts), same mechanism [slug].tsx/search.tsx use for their own
+  // initial viewport - otherwise a revisit to this page (or a fast
+  // click-through before geolocation resolves) briefly shows the Portland
+  // fallback instead of a previously-resolved real location, since
+  // geolocation itself is async and can't seed this synchronously.
+  const [center, setCenter] = useState(() => getLastViewport() ?? DEFAULT_CENTER);
   const [locationLabel, setLocationLabel] = useState("Set your location");
   const [editingLocation, setEditingLocation] = useState(false);
   const [locationInput, setLocationInput] = useState("");
