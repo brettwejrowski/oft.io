@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { ArrowSquareOut, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
@@ -48,10 +48,15 @@ export default function SearchResultDetail({
 }: SearchResultDetailProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [googleMapsUri, setGoogleMapsUri] = useState<string | null>(null);
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([initialCommunityId]);
+  // Editable, seeded from the picked result's name - mirrors
+  // AddLocationModal's own confirmName for its search-confirm step, so the
+  // name can be tweaked before saving instead of being locked to whatever
+  // Google called it.
+  const [name, setName] = useState(result?.name ?? "");
 
   // Lazy-fetched only for this one clicked result, not for every search
   // suggestion - mirrors fetchPlaceDetails's existing use in AddLocationModal.
@@ -60,16 +65,17 @@ export default function SearchResultDetail({
   useEffect(() => {
     setSubmitting(false);
     setError(null);
-    setPhotoUrl(null);
+    setPhotoUrls([]);
     setGoogleMapsUri(null);
     setSelectedIds([initialCommunityId]);
+    setName(result?.name ?? "");
 
     if (!result) return;
     let stale = false;
     fetchPlaceDetails(result.id)
       .then((details) => {
         if (stale || !details) return;
-        setPhotoUrl(details.photoUrl);
+        setPhotoUrls(details.photoUrls);
         setGoogleMapsUri(details.googleMapsUri);
       })
       .catch(() => {});
@@ -85,14 +91,16 @@ export default function SearchResultDetail({
 
   if (!result) return null;
 
+  const trimmedName = name.trim();
+
   const add = () => {
-    if (!user || selectedIds.length === 0) return;
+    if (!user || selectedIds.length === 0 || !trimmedName) return;
     setSubmitting(true);
     setError(null);
     trpc.location.create
       .mutate({
         placeId: result.id,
-        name: result.name,
+        name: trimmedName,
         address: result.address,
         lat: result.lat,
         lng: result.lng,
@@ -117,12 +125,25 @@ export default function SearchResultDetail({
   return (
     <View style={styles.panel}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>{result.name}</Text>
+        <TextInput
+          style={styles.titleInput}
+          value={name}
+          onChangeText={setName}
+          placeholder="Name"
+          placeholderTextColor={colors.ink300}
+        />
         <Pressable onPress={onClose} hitSlop={8}>
           <X size={18} weight="bold" color={colors.ink600} />
         </Pressable>
       </View>
-      {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
+      {photoUrls.length === 1 && <Image source={{ uri: photoUrls[0] }} style={styles.photo} />}
+      {photoUrls.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
+          {photoUrls.map((uri, index) => (
+            <Image key={index} source={{ uri }} style={styles.photoScrollImage} />
+          ))}
+        </ScrollView>
+      )}
       {result.address && <Text style={styles.address}>{result.address}</Text>}
       {googleMapsUri && (
         <Pressable style={styles.mapsLink} onPress={() => Linking.openURL(googleMapsUri)}>
@@ -139,9 +160,9 @@ export default function SearchResultDetail({
 
       {user ? (
         <Pressable
-          style={[styles.submit, (submitting || selectedIds.length === 0) && styles.submitDisabled]}
+          style={[styles.submit, (submitting || selectedIds.length === 0 || !trimmedName) && styles.submitDisabled]}
           onPress={add}
-          disabled={submitting || selectedIds.length === 0}
+          disabled={submitting || selectedIds.length === 0 || !trimmedName}
         >
           {submitting ? <ActivityIndicator color={colors.surfaceCard} /> : <Text style={styles.submitText}>Add</Text>}
         </Pressable>
@@ -189,11 +210,41 @@ const styles = StyleSheet.create({
     color: colors.ink900,
     flexShrink: 1,
   },
+  // Styled close to `title` (the display heading it replaces here, since
+  // this panel's name is always editable) rather than the generic form
+  // `input` convention elsewhere - same approach as ListingDetail's own
+  // editTitleInput for its name-edit field.
+  titleInput: {
+    fontFamily: fonts.display,
+    letterSpacing: tracking.display,
+    fontSize: 18,
+    color: colors.ink900,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    outlineWidth: 0,
+    flexShrink: 1,
+  },
   photo: {
     width: "100%",
     height: 160,
     borderRadius: radius.card,
     marginTop: spacing.md,
+  },
+  // Same footprint as `photo` above, just scrollable - only used once
+  // there's more than one photo (see the render logic above).
+  photoScroll: {
+    marginTop: spacing.md,
+  },
+  photoScrollContent: {
+    gap: spacing.sm,
+  },
+  photoScrollImage: {
+    width: SIDEBAR_WIDTH - spacing.lg * 2,
+    height: 160,
+    borderRadius: radius.card,
   },
   address: {
     fontFamily: fonts.body,

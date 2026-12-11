@@ -136,8 +136,9 @@ export interface PlaceDetails {
   lat: number;
   lng: number;
   googleMapsUri: string | null;
-  // Not every place has one, so this is never assumed present.
-  photoUrl: string | null;
+  // Not every place has one, so this can be empty. Capped at 10 - a Place
+  // can carry many more than that, and no caller needs the full set.
+  photoUrls: string[];
 }
 
 function nameFromDisplayName(displayName: string | { text?: string } | null | undefined): string {
@@ -164,7 +165,7 @@ export async function fetchPlaceDetails(placeId: string): Promise<PlaceDetails |
     lat: place.location.lat(),
     lng: place.location.lng(),
     googleMapsUri: place.googleMapsURI ?? null,
-    photoUrl: place.photos?.[0]?.getURI({ maxWidth: 600 }) ?? null,
+    photoUrls: place.photos?.slice(0, 10).map((photo) => photo.getURI({ maxWidth: 600 })) ?? [],
   };
 }
 

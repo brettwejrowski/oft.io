@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CaretDown, CaretUp, ChatCircle, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
@@ -64,7 +64,7 @@ export default function MapPreviewOverlay({
   }, [listing?.id]);
 
   // Quick-add state for the "unsaved" branch only.
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +73,7 @@ export default function MapPreviewOverlay({
   // fetch shouldn't block adding the place.
   const unsavedResultId = target.kind === "unsaved" ? target.result.id : null;
   useEffect(() => {
-    setPhotoUrl(null);
+    setPhotoUrls([]);
     setSubmitting(false);
     setError(null);
     if (!unsavedResultId) return;
@@ -81,7 +81,7 @@ export default function MapPreviewOverlay({
     fetchPlaceDetails(unsavedResultId)
       .then((details) => {
         if (stale || !details) return;
-        setPhotoUrl(details.photoUrl);
+        setPhotoUrls(details.photoUrls);
       })
       .catch(() => {});
     return () => {
@@ -92,15 +92,15 @@ export default function MapPreviewOverlay({
   // Same idea, for an already-saved Listing - a Listing's own
   // location.placeId is the same kind of Google placeId used above.
   const listingPlaceId = target.kind === "listing" ? target.listing.location.placeId : null;
-  const [listingPhotoUrl, setListingPhotoUrl] = useState<string | null>(null);
+  const [listingPhotoUrls, setListingPhotoUrls] = useState<string[]>([]);
   useEffect(() => {
-    setListingPhotoUrl(null);
+    setListingPhotoUrls([]);
     if (!listingPlaceId) return;
     let stale = false;
     fetchPlaceDetails(listingPlaceId)
       .then((details) => {
         if (stale || !details) return;
-        setListingPhotoUrl(details.photoUrl);
+        setListingPhotoUrls(details.photoUrls);
       })
       .catch(() => {});
     return () => {
@@ -139,7 +139,14 @@ export default function MapPreviewOverlay({
             <X size={18} weight="bold" color={colors.ink600} />
           </Pressable>
         </View>
-        {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} />}
+        {photoUrls.length === 1 && <Image source={{ uri: photoUrls[0] }} style={styles.photo} />}
+        {photoUrls.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
+            {photoUrls.map((uri, index) => (
+              <Image key={index} source={{ uri }} style={styles.photoScrollImage} />
+            ))}
+          </ScrollView>
+        )}
         {result.address && <Text style={styles.address}>{result.address}</Text>}
         {error && <Text style={styles.error}>{error}</Text>}
         {communityId &&
@@ -191,7 +198,14 @@ export default function MapPreviewOverlay({
           <X size={18} weight="bold" color={colors.ink600} />
         </Pressable>
       </View>
-      {listingPhotoUrl && <Image source={{ uri: listingPhotoUrl }} style={styles.photo} />}
+      {listingPhotoUrls.length === 1 && <Image source={{ uri: listingPhotoUrls[0] }} style={styles.photo} />}
+      {listingPhotoUrls.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
+          {listingPhotoUrls.map((uri, index) => (
+            <Image key={index} source={{ uri }} style={styles.photoScrollImage} />
+          ))}
+        </ScrollView>
+      )}
       {listing!.location.address && <Text style={styles.address}>{listing!.location.address}</Text>}
       <View style={styles.row}>
         <View style={styles.voteStepperAnchor}>
@@ -256,6 +270,21 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     marginTop: spacing.sm,
     marginBottom: spacing.xs,
+  },
+  // Same footprint as `photo` above, just scrollable - only used once
+  // there's more than one photo (see the render logic above). `card` has
+  // no horizontal padding, so each image can just take its full width.
+  photoScroll: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  photoScrollContent: {
+    gap: spacing.sm,
+  },
+  photoScrollImage: {
+    width: 220,
+    height: 110,
+    borderRadius: radius.card,
   },
   error: {
     fontFamily: fonts.body,

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CaretDown, CaretUp, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
+import { fetchPlaceDetails } from "./places";
 import LoginPrompt from "./LoginPrompt";
 import CommunityPill from "./CommunityPill";
 import type { AddLocationModalCommunity } from "./AddLocationModal";
@@ -82,6 +83,27 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
   const [communitiesError, setCommunitiesError] = useState<string | null>(null);
 
   const listingId = listing?.id ?? null;
+
+  // Lazy-fetched only for the listing actually open - mirrors
+  // MapPreviewOverlay's own fetch of a saved Listing's photos via its
+  // location.placeId. Fails quietly: a broken photo fetch shouldn't block
+  // viewing/voting/commenting.
+  const listingPlaceId = listing?.location.placeId ?? null;
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  useEffect(() => {
+    setPhotoUrls([]);
+    if (!listingPlaceId) return;
+    let stale = false;
+    fetchPlaceDetails(listingPlaceId)
+      .then((details) => {
+        if (stale || !details) return;
+        setPhotoUrls(details.photoUrls);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [listingPlaceId]);
 
   const refreshComments = (id: string) => {
     setCommentsLoading(true);
@@ -264,6 +286,15 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
         />
       ) : (
         displayAddress && <Text style={styles.address}>{displayAddress}</Text>
+      )}
+
+      {photoUrls.length === 1 && <Image source={{ uri: photoUrls[0] }} style={styles.photo} />}
+      {photoUrls.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
+          {photoUrls.map((uri, index) => (
+            <Image key={index} source={{ uri }} style={styles.photoScrollImage} />
+          ))}
+        </ScrollView>
       )}
 
       <View style={styles.communitiesAnchor}>
@@ -453,6 +484,28 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.ink600,
     marginTop: spacing.xs,
+  },
+  // Same dimensions as SearchResultDetail's own single `photo` style -
+  // this panel shares its sidebar chrome (see HEADER_CLEARANCE/
+  // SIDEBAR_WIDTH above).
+  photo: {
+    width: "100%",
+    height: 160,
+    borderRadius: radius.card,
+    marginTop: spacing.md,
+  },
+  // Same footprint as `photo` above, just scrollable - only used once
+  // there's more than one photo (see the render logic above).
+  photoScroll: {
+    marginTop: spacing.md,
+  },
+  photoScrollContent: {
+    gap: spacing.sm,
+  },
+  photoScrollImage: {
+    width: SIDEBAR_WIDTH - spacing.lg * 2,
+    height: 160,
+    borderRadius: radius.card,
   },
   editInput: {
     fontFamily: fonts.body,
