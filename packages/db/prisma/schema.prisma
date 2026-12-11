@@ -29,6 +29,7 @@ model User {
   votes      Vote[]
   comments   Comment[]
   moderators Moderator[]
+  reports    Report[]
 
   @@map("users")
 }
@@ -140,4 +141,40 @@ model Moderator {
 
   @@id([userId, communityId])
   @@map("moderators")
+}
+
+enum ReportTargetType {
+  LOCATION
+  COMMUNITY
+}
+
+enum ReportReason {
+  SPAM
+  INAPPROPRIATE
+  VIOLENCE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+}
+
+// A user flagging a Location or Community for TOS violations (see
+// docs/design/MODERATION_AND_ADMIN.md). targetId is deliberately not a
+// foreign key - it's one of two possible tables depending on targetType -
+// so existence is validated in the mutation instead (report.ts).
+model Report {
+  id         String           @id @default(cuid())
+  reporterId String
+  targetType ReportTargetType
+  targetId   String
+  reason     ReportReason
+  details    String?
+  status     ReportStatus     @default(OPEN)
+  createdAt  DateTime         @default(now())
+
+  reporter User @relation(fields: [reporterId], references: [id])
+
+  @@map("reports")
 }

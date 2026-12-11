@@ -91,6 +91,12 @@ export const moderationCommentSchema = commentSchema.extend({
 });
 export type ModerationComment = z.infer<typeof moderationCommentSchema>;
 
+export const reportTargetTypeSchema = z.enum(["LOCATION", "COMMUNITY"]);
+export type ReportTargetType = z.infer<typeof reportTargetTypeSchema>;
+
+export const reportReasonSchema = z.enum(["SPAM", "INAPPROPRIATE", "VIOLENCE", "OTHER"]);
+export type ReportReason = z.infer<typeof reportReasonSchema>;
+
 export const mapBoundsSchema = z.object({
   north: z.number(),
   south: z.number(),
