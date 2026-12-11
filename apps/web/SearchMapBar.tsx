@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ElementRef } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MagnifyingGlass, X } from "phosphor-react-native";
-import { searchPlacesByText, type GooglePlaceResult } from "./places";
+import { geocodeArea, searchPlacesByText, type GooglePlaceResult } from "./places";
 import type { MapBounds } from "./Map.types";
 import { colors, fonts, radius, spacing } from "./theme";
 
@@ -18,6 +18,12 @@ export interface SearchMapBarProps {
   // `searchResults` pin layer, since results now show on the map itself
   // rather than in a text dropdown here.
   onResultsChange?: (results: GooglePlaceResult[]) => void;
+  // Fires instead of a place search when the typed query geocodes to a
+  // geographic area ("Baltimore, MD") rather than a business/POI - see the
+  // geocode-first check in the search effect below. The page wires this to
+  // MapView's `panTo` (same mechanism a search-pin click already uses),
+  // so the map pans/zooms there instead of showing pins for it.
+  onAreaFound?: (area: { lat: number; lng: number; bounds?: MapBounds }) => void;
 }
 
 const DEBOUNCE_MS = 300;
@@ -46,7 +52,7 @@ const ANIM_MS = 220;
 // this let the expanded state remove its own flow contribution entirely,
 // which shrank the column and dropped "+" right where the search button
 // used to be.
-export default function SearchMapBar({ center, bounds, onResultsChange }: SearchMapBarProps) {
+export default function SearchMapBar({ center, bounds, onResultsChange, onAreaFound }: SearchMapBarProps) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<GooglePlaceResult[]>([]);
@@ -58,6 +64,13 @@ export default function SearchMapBar({ center, bounds, onResultsChange }: Search
   // list) apart from a bounds-only re-trigger of the same query (merge
   // into it instead) - see that effect's comment.
   const prevQueryRef = useRef("");
+  // Remembers whether the current query was resolved as a geographic area
+  // (geocodeArea) rather than a place search - set by the search effect,
+  // read by that same effect on a bounds-only retrigger of the same query
+  // text, so panning (which itself changes bounds once it settles) doesn't
+  // re-geocode and re-pan in a loop, and doesn't also run a place search
+  // for a query that was never meant to be one.
+  const areaQueryRef = useRef<string | null>(null);
 
   const setExpandedAnimated = (next: boolean) => {
     setExpanded(next);
@@ -99,20 +112,42 @@ export default function SearchMapBar({ center, bounds, onResultsChange }: Search
     prevQueryRef.current = query;
     setSearching(true);
     const timeout = setTimeout(() => {
-      searchPlacesByText(query, center, bounds)
-        .then((results) => {
+      (async () => {
+        try {
+          // Geocode-first check, only on a genuinely new query - geocoding
+          // doesn't depend on the viewport, so re-running it on a
+          // bounds-only retrigger would just re-fire onAreaFound (panning
+          // again) as that very pan settles and reports a new bounds. If
+          // the previous run of this same query resolved as an area,
+          // there's nothing to do here either: it was never a place
+          // search to begin with.
+          if (isNewQuery) {
+            const area = await geocodeArea(query);
+            areaQueryRef.current = area ? query : null;
+            if (area) {
+              setSuggestions([]);
+              onAreaFound?.(area);
+              return;
+            }
+          } else if (areaQueryRef.current === query) {
+            return;
+          }
+          const results = await searchPlacesByText(query, center, bounds);
           setSuggestions((prev) => {
             if (isNewQuery) return results;
             const seenIds = new Set(prev.map((r) => r.id));
             const merged = results.filter((r) => !seenIds.has(r.id));
             return merged.length > 0 ? [...prev, ...merged] : prev;
           });
-        })
-        .catch((err) => setError(String(err)))
-        .finally(() => setSearching(false));
+        } catch (err) {
+          setError(String(err));
+        } finally {
+          setSearching(false);
+        }
+      })();
     }, DEBOUNCE_MS);
     return () => clearTimeout(timeout);
-  }, [expanded, query, center, bounds]);
+  }, [expanded, query, center, bounds, onAreaFound]);
 
   // Mirrors every suggestions change up to the page, which renders them as
   // pins on the map itself (see SearchMapBarProps.onResultsChange) - this

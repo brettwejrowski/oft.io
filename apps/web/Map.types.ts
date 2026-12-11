@@ -100,8 +100,12 @@ export interface MapViewProps {
   // pin is clicked, so its info box opens with the pin actually in view
   // even if the search landed somewhere currently off-screen. A fresh
   // object each time, even to the same place, so clicking the same pin
-  // twice still re-pans.
-  panTo?: { lat: number; lng: number } | null;
+  // twice still re-pans. `bounds`, when present (SearchMapBar's
+  // geocode-first "go to this place" check, via [slug].tsx), re-zooms too
+  // (fitBounds, in Map.web.tsx's MapPanController) instead of just
+  // re-centering - the point there is to frame a whole city/state/zip, not
+  // bring a single pin into view.
+  panTo?: ({ lat: number; lng: number; bounds?: MapBounds }) | null;
   // Reports the live map's actual viewport once it settles after a pan/
   // zoom/initial load (see MapBoundsReporter in Map.web.tsx) - lets callers
   // (SearchMapBar, via [slug].tsx) constrain "search the map" to what's

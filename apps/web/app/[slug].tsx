@@ -470,7 +470,12 @@ export default function CommunityScreen() {
             menuAlign="left"
           />
         )}
-        <SearchMapBar center={mapCenter} bounds={mapBounds} onResultsChange={setSearchResults} />
+        <SearchMapBar
+          center={mapCenter}
+          bounds={mapBounds}
+          onResultsChange={setSearchResults}
+          onAreaFound={setPanTo}
+        />
       </View>
 
       {community && (

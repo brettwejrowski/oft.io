@@ -71,6 +71,65 @@ export async function searchPlacesByText(
   return [...restricted, ...extra].slice(0, maxResultCount);
 }
 
+// Geographic-area place types from the Geocoding API's `types` field -
+// checked against a geocode result to tell "go to this place" queries
+// (a city/state/zip/country - genuinely political/geographic areas) apart
+// from business/POI queries, which either don't geocode cleanly at all or
+// come back typed `establishment`/`point_of_interest` instead of any of
+// these.
+const AREA_TYPES = new Set([
+  "locality",
+  "sublocality",
+  "sublocality_level_1",
+  "sublocality_level_2",
+  "sublocality_level_3",
+  "sublocality_level_4",
+  "sublocality_level_5",
+  "neighborhood",
+  "administrative_area_level_1",
+  "administrative_area_level_2",
+  "administrative_area_level_3",
+  "administrative_area_level_4",
+  "administrative_area_level_5",
+  "postal_code",
+  "country",
+]);
+
+export interface GeocodedArea {
+  lat: number;
+  lng: number;
+  bounds?: MapBounds;
+}
+
+// SearchMapBar's geocode-first check: before running a place *search*
+// (searchPlacesByText, below), see whether the typed query names a
+// geographic area instead ("Baltimore, MD") - the user there means "take
+// me there," not "find a business literally named that." Uses the plain
+// Maps JS `Geocoder` (same class reverseGeocodePlace above already uses),
+// not the Places API - a geocode result's `types` is what actually
+// distinguishes a political/geographic area from a business, which Places
+// text search has no equivalent signal for. Returns null for anything that
+// doesn't geocode at all, or that geocodes but isn't area-typed (an
+// ordinary business name search will usually land in one of those two
+// buckets), so the caller's existing searchPlacesByText fallback runs
+// unchanged.
+export async function geocodeArea(query: string): Promise<GeocodedArea | null> {
+  if (typeof window === "undefined" || !window.google?.maps) return null;
+
+  const result = await new google.maps.Geocoder()
+    .geocode({ address: query })
+    .then((r) => r.results[0] ?? null)
+    .catch(() => null);
+  if (!result || !result.types.some((type) => AREA_TYPES.has(type))) return null;
+
+  const viewport = result.geometry.viewport ?? result.geometry.bounds ?? null;
+  return {
+    lat: result.geometry.location.lat(),
+    lng: result.geometry.location.lng(),
+    bounds: viewport?.toJSON(),
+  };
+}
+
 export interface PlaceDetails {
   name: string;
   address: string | null;

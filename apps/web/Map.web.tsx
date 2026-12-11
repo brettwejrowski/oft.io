@@ -546,14 +546,22 @@ function ClusteredMarkers({
 // a plain prop can't re-pan an already-mounted map on its own, so this
 // reaches for the live google.maps.Map instance via useMap() instead, the
 // same way ClusteredMarkers reaches it to manage marker lifecycles.
-// Deliberately never touches zoom - a search click should bring a pin
-// into view, not also jump the user to a different scale than they'd set
-// themselves.
+// Deliberately never touches zoom for a plain lat/lng pan - a search-pin
+// click should bring a pin into view, not also jump the user to a
+// different scale than they'd set themselves. `bounds`, when given (a
+// geocoded area from SearchMapBar's "go to this place" check), is the one
+// case meant to re-zoom too - fitBounds frames the whole city/state/zip
+// rather than just centering on a point at whatever zoom already happened
+// to be set.
 function MapPanController({ panTo }: { panTo: MapViewProps["panTo"] }) {
   const map = useMap();
 
   useEffect(() => {
     if (!map || !panTo) return;
+    if (panTo.bounds) {
+      map.fitBounds(panTo.bounds);
+      return;
+    }
     map.panTo({ lat: panTo.lat, lng: panTo.lng });
   }, [map, panTo]);
 
