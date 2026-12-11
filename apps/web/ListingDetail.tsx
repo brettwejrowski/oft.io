@@ -246,7 +246,7 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
     <View style={styles.panel}>
       <View style={styles.headerRow}>
         {editing ? (
-          <TextInput style={styles.editInput} value={editName} onChangeText={setEditName} placeholder="Name" placeholderTextColor={colors.ink300} />
+          <TextInput style={styles.editTitleInput} value={editName} onChangeText={setEditName} placeholder="Name" placeholderTextColor={colors.ink300} />
         ) : (
           <Text style={styles.title}>{displayName}</Text>
         )}
@@ -309,7 +309,10 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
               </ScrollView>
               {communitiesError && <Text style={styles.error}>{communitiesError}</Text>}
               <Pressable
-                style={[styles.submitButton, (pendingAddIds.length === 0 || savingCommunities) && styles.submitButtonDisabled]}
+                style={[
+                  styles.communitiesSubmitButton,
+                  (pendingAddIds.length === 0 || savingCommunities) && styles.communitiesSubmitButtonDisabled,
+                ]}
                 onPress={saveCommunities}
                 disabled={pendingAddIds.length === 0 || savingCommunities}
               >
@@ -462,6 +465,23 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     outlineWidth: 0,
   },
+  // Sized/weighted close to `title` (the 20px display heading it
+  // temporarily replaces while editing), rather than the small generic
+  // `editInput` below (still used as-is for the address edit, which
+  // replaces the smaller `address` text).
+  editTitleInput: {
+    fontFamily: fonts.display,
+    letterSpacing: tracking.display,
+    fontSize: 18,
+    color: colors.ink900,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    outlineWidth: 0,
+    flexShrink: 1,
+  },
   editInputSpacing: {
     marginTop: spacing.xs,
   },
@@ -545,6 +565,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: spacing.xs,
+  },
+  // Dedicated from submitButton (used standalone here, not as a flex-row
+  // sibling of a TextInput that would otherwise give it height) so it
+  // doesn't collapse into a squished bar - same convention as
+  // AddLocationModal's own `submit` style.
+  communitiesSubmitButton: {
+    backgroundColor: colors.brandTerracotta,
+    borderRadius: radius.pill,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    alignItems: "center",
+    marginTop: spacing.xs,
+  },
+  communitiesSubmitButtonDisabled: {
+    opacity: 0.4,
   },
   voteRow: {
     flexDirection: "row",
