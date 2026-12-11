@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../trpc.js";
-import { locationSchema, listingSchema } from "../schemas.js";
+import { locationSchema, listingSchema, locationDetailSchema } from "../schemas.js";
 import { prisma } from "../store.js";
 import { serializeLocation, serializeListing } from "../serialize.js";
 
@@ -141,6 +141,40 @@ export const locationRouter = router({
         include: { externalLinks: true },
       });
       return serializeLocation(updated);
+    }),
+
+  // The standalone location page's query (app/location/[locationId].tsx) -
+  // the Location's own fields plus a per-community breakdown of its live
+  // Listings (deletedAt: null, same filter as location.communityIds/
+  // listing.listByCommunity below), each carrying its Community's own
+  // name/slug so the page can link to it without a second round-trip.
+  detail: publicProcedure
+    .input(z.object({ locationId: z.string() }))
+    .output(locationDetailSchema)
+    .query(async ({ input }) => {
+      const location = await prisma.location.findUnique({
+        where: { id: input.locationId },
+        include: { externalLinks: true },
+      });
+      if (!location) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Location not found" });
+      }
+      const listings = await prisma.listing.findMany({
+        where: { locationId: input.locationId, deletedAt: null },
+        include: { community: true },
+      });
+      return {
+        ...serializeLocation(location),
+        listings: listings.map((l) => ({
+          id: l.id,
+          communityId: l.communityId,
+          communityName: l.community.name,
+          communitySlug: l.community.slug,
+          score: l.score,
+          description: l.description,
+          createdById: l.createdById,
+        })),
+      };
     }),
 
   // Which communities this Location already has a live Listing in - drives

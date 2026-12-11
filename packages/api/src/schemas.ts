@@ -130,6 +130,31 @@ export const reportWithContextSchema = z.object({
 });
 export type ReportWithContext = z.infer<typeof reportWithContextSchema>;
 
+// One live Listing's community-scoped summary for location.detail below -
+// the community's own name/slug is resolved inline (rather than making
+// the frontend look it up separately) since the whole point is a
+// per-community breakdown. Deliberately its own shape, not listingSchema
+// (no locationId - already implied by context - and no createdAt, which
+// no caller of this needs).
+export const locationDetailListingSchema = z.object({
+  id: z.string(),
+  communityId: z.string(),
+  communityName: z.string(),
+  communitySlug: z.string(),
+  score: z.number(),
+  description: z.string().nullable(),
+  createdById: z.string(),
+});
+export type LocationDetailListing = z.infer<typeof locationDetailListingSchema>;
+
+// The standalone location page's shape (location.detail) - a Location's
+// own fields plus its live Listings. The inverse of listingWithLocationSchema
+// (one Listing with its Location) - this is one Location with its Listings.
+export const locationDetailSchema = locationSchema.extend({
+  listings: z.array(locationDetailListingSchema),
+});
+export type LocationDetail = z.infer<typeof locationDetailSchema>;
+
 export const mapBoundsSchema = z.object({
   north: z.number(),
   south: z.number(),

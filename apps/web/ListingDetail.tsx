@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CaretDown, CaretUp, X } from "phosphor-react-native";
 import type { ListingWithLocation, PublicUser } from "@oft/api";
@@ -391,6 +392,10 @@ export default function ListingDetail({ listing, user, onClose, onAuthChange, on
         />
       </View>
 
+      <Pressable style={styles.viewDetailsRow} onPress={() => router.push(`/location/${listing.location.id}`)}>
+        <Text style={styles.link}>View full details</Text>
+      </Pressable>
+
       {isOwner &&
         (editing ? (
           <View style={styles.editActionsRow}>
@@ -606,6 +611,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.md,
     marginTop: spacing.xs,
+  },
+  // Sits right after "Add to communities" and before the owner-only
+  // Edit/Delete row - its own line since it's available to every viewer,
+  // not just the owner.
+  viewDetailsRow: {
+    marginTop: spacing.sm,
+    alignSelf: "flex-start",
   },
   link: {
     fontFamily: fonts.bodySemibold,
