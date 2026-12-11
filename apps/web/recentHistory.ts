@@ -29,10 +29,10 @@ export function getRecents(): RecentEntry[] {
 export function recordRecent(label: string, href: string): void {
   if (typeof window === "undefined") return;
   try {
-    const next = [{ label, href, viewedAt: Date.now() }, ...getRecents().filter((e) => e.href !== href)].slice(
-      0,
-      MAX_ENTRIES,
-    );
+    const next = [
+      { label, href, viewedAt: Date.now() },
+      ...getRecents().filter((e) => e.href !== href && e.label !== label),
+    ].slice(0, MAX_ENTRIES);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Storage unavailable - recents just don't persist this time.
