@@ -743,7 +743,7 @@ export default function MapView({
           defaultZoom={initialRegion.zoom ?? 13}
           gestureHandling={interactive ? "greedy" : "none"}
           disableDefaultUI={!interactive}
-          zoomControl={interactive}
+          zoomControl={false}
           // Google's own map-type toggle ("Map"/"Satellite" text) and the
           // street-view pegman both visually collided with our own header/
           // FAB chrome - neither adds enough value here to keep.
