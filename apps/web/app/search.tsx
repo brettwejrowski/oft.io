@@ -152,13 +152,23 @@ export default function Search() {
     router.setParams({ preview: target?.kind === "listing" ? target.listing.id : undefined });
   }, []);
 
+  // Mirrors previewTarget for the restore effect below, which needs the
+  // latest "is anything currently open" value without re-running every time
+  // previewTarget itself changes (see that effect's comment).
+  const previewTargetRef = useRef(previewTarget);
+  previewTargetRef.current = previewTarget;
+
   // Restores a preview carried over via the `preview` URL param - see
-  // [slug].tsx's identical effect. Waits on `result?.listings` actually
-  // loading, and only ever runs once per mount.
-  const restoredPreviewRef = useRef(false);
+  // [slug].tsx's identical effect for the full reasoning. Gated on
+  // previewTarget already being null (via the ref above, not a dependency),
+  // not a one-shot-per-mount flag: `params.preview` also changes on every
+  // ordinary updatePreviewTarget call, and this screen is kept mounted by
+  // the Stack across a push to /location/[id] and back, so a one-shot ref
+  // would get permanently consumed by the first ordinary click rather than
+  // a real restore - then silently no-op on the Back navigation that
+  // actually needs it.
   useEffect(() => {
-    if (restoredPreviewRef.current || !params.preview || !result?.listings.length) return;
-    restoredPreviewRef.current = true;
+    if (previewTargetRef.current !== null || !params.preview || !result?.listings.length) return;
     const match = result.listings.find((l) => l.id === params.preview);
     if (!match) return;
     setPreviewTarget({ kind: "listing", listing: match });
