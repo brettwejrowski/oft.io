@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CaretDown, CaretUp, ChatCircle, X } from "phosphor-react-native";
-import type { ListingWithLocation, PublicUser } from "@oft/api";
+import type { Comment, ListingWithLocation, PublicUser } from "@oft/api";
 import { trpc } from "./trpc";
 import { fetchPlaceDetails } from "./places";
 import LoginPrompt from "./LoginPrompt";
@@ -58,18 +58,20 @@ export default function MapPreviewOverlay({
   const listing = target.kind === "listing" ? target.listing : null;
   const [myVote, setMyVote] = useState<1 | -1 | 0>(0);
   const [localScore, setLocalScore] = useState(listing?.score ?? 0);
-  const [commentCount, setCommentCount] = useState<number | null>(null);
+  // Holds the full list (not just a count) so the mobile-only comment
+  // preview below can render the first few bodies, not just "N comments".
+  const [comments, setComments] = useState<Comment[] | null>(null);
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
 
   useEffect(() => {
     setMyVote(0);
     setLocalScore(listing?.score ?? 0);
-    setCommentCount(null);
+    setComments(null);
     if (!listing) return;
     trpc.comment.listByListing
       .query({ listingId: listing.id })
-      .then((comments) => setCommentCount(comments.length))
-      .catch(() => setCommentCount(null));
+      .then(setComments)
+      .catch(() => setComments(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listing?.id]);
 
@@ -139,16 +141,8 @@ export default function MapPreviewOverlay({
         .finally(() => setSubmitting(false));
     };
 
-    return (
-      <View style={[styles.card, mobile && styles.cardMobile]}>
-        <View style={styles.headerRow}>
-          <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
-            <Text style={styles.name}>{result.name}</Text>
-          </Pressable>
-          <Pressable onPress={onClose} hitSlop={8}>
-            <X size={18} weight="bold" color={colors.ink600} />
-          </Pressable>
-        </View>
+    const body = (
+      <>
         {photoUrls.length === 1 && <Image source={{ uri: photoUrls[0] }} style={styles.photo} />}
         {photoUrls.length > 1 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoScroll} contentContainerStyle={styles.photoScrollContent}>
@@ -177,6 +171,31 @@ export default function MapPreviewOverlay({
               />
             </View>
           ))}
+      </>
+    );
+
+    return (
+      <View style={[styles.card, mobile && styles.cardMobile]}>
+        <View style={styles.headerRow}>
+          <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+            <Text style={styles.name}>{result.name}</Text>
+          </Pressable>
+          <Pressable onPress={onClose} hitSlop={8}>
+            <X size={18} weight="bold" color={colors.ink600} />
+          </Pressable>
+        </View>
+        {/* Mobile-only: the card now spans a real height (see
+            Map.web.tsx's mobilePreviewCard top/bottom), so everything
+            past the header needs its own scroll instead of overflowing
+            it. Desktop keeps rendering `body` straight into the card,
+            same as before this card ever needed scrolling. */}
+        {mobile ? (
+          <ScrollView style={styles.mobileScroll} contentContainerStyle={styles.mobileScrollContent}>
+            {body}
+          </ScrollView>
+        ) : (
+          body
+        )}
       </View>
     );
   }
@@ -198,16 +217,8 @@ export default function MapPreviewOverlay({
       .catch(() => {});
   };
 
-  return (
-    <View style={[styles.card, mobile && styles.cardMobile]}>
-      <View style={styles.headerRow}>
-        <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
-          <Text style={styles.name}>{listing!.location.name}</Text>
-        </Pressable>
-        <Pressable onPress={onClose} hitSlop={8}>
-          <X size={18} weight="bold" color={colors.ink600} />
-        </Pressable>
-      </View>
+  const body = (
+    <>
       {/* The photo/address region is its own tappable target too (not just
           the name/comment-count below) - "if you click on anything, it
           expands" per the wireframe. Kept as a sibling Pressable rather than
@@ -244,9 +255,49 @@ export default function MapPreviewOverlay({
         </View>
         <Pressable style={styles.commentCount} onPress={onOpenDetail}>
           <ChatCircle size={14} weight="bold" color={colors.ink600} />
-          <Text style={styles.commentCountText}>{commentCount ?? "…"}</Text>
+          <Text style={styles.commentCountText}>{comments === null ? "…" : comments.length}</Text>
         </Pressable>
       </View>
+      {/* Mobile-only read-only preview of the first few comments - the full
+          interactive thread (reply box, expand/collapse) already lives one
+          tap away on /location/[locationId] (CommunityListingRow), so this
+          stays a plain list. No author name shown: comment.listByListing
+          only ever returns userId, not a display name (see packages/api's
+          commentSchema) - CommunityListingRow's own comment rows have the
+          same gap, so this matches rather than invents one. */}
+      {mobile && comments && comments.length > 0 && (
+        <View style={styles.commentsPreview}>
+          {comments.slice(0, 4).map((c) => (
+            <View key={c.id} style={styles.commentsPreviewRow}>
+              <Text style={styles.commentsPreviewText} numberOfLines={3}>
+                {c.body}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </>
+  );
+
+  return (
+    <View style={[styles.card, mobile && styles.cardMobile]}>
+      <View style={styles.headerRow}>
+        <Pressable onPress={onOpenDetail} style={styles.nameWrap}>
+          <Text style={styles.name}>{listing!.location.name}</Text>
+        </Pressable>
+        <Pressable onPress={onClose} hitSlop={8}>
+          <X size={18} weight="bold" color={colors.ink600} />
+        </Pressable>
+      </View>
+      {/* Same "header stays put, rest scrolls" split as the unsaved branch
+          above - see its identical comment. */}
+      {mobile ? (
+        <ScrollView style={styles.mobileScroll} contentContainerStyle={styles.mobileScrollContent}>
+          {body}
+        </ScrollView>
+      ) : (
+        body
+      )}
     </View>
   );
 }
@@ -267,6 +318,19 @@ const styles = StyleSheet.create({
   // this component's fixed desktop bubble width.
   cardMobile: {
     width: "100%",
+    // Fills Map.web.tsx's now-fixed-height mobilePreviewCard (top+bottom
+    // both set, see Fix 1) instead of sizing to content, which is what
+    // lets the header stay put while mobileScroll below takes the rest.
+    flex: 1,
+  },
+  // Mobile-only - takes whatever vertical space headerRow doesn't, and
+  // scrolls its own content instead of letting it overflow/clip against
+  // the card's now-fixed height.
+  mobileScroll: {
+    flex: 1,
+  },
+  mobileScrollContent: {
+    paddingBottom: spacing.sm,
   },
   headerRow: {
     flexDirection: "row",
@@ -384,5 +448,23 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemibold,
     fontSize: 13,
     color: colors.ink600,
+  },
+  // Mobile-only comment preview (see the `mobile && comments...` render
+  // above) - a lightweight read-only list, not a copy of
+  // CommunityListingRow's interactive thread.
+  commentsPreview: {
+    marginTop: spacing.sm,
+    gap: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.surfaceBorder,
+    paddingTop: spacing.sm,
+  },
+  commentsPreviewRow: {
+    paddingVertical: spacing.xs / 2,
+  },
+  commentsPreviewText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink900,
   },
 });

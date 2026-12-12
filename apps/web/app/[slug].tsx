@@ -34,7 +34,10 @@ const DEFAULT_CENTER = { lat: 45.5152, lng: -122.6784 };
 // just a single "+" that opens the add-a-place flow (search Google
 // Places, or pick a spot on the map).
 export default function CommunityScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  // `preview` reflects the open preview's identity in the URL (Fix 4, see
+  // updatePreviewTarget/the restore effect below) - a plain query param,
+  // not a route segment, so it coexists with `slug` untouched.
+  const { slug, preview: previewParam } = useLocalSearchParams<{ slug: string; preview?: string }>();
   const [community, setCommunity] = useState<Community>(null);
   const [listings, setListings] = useState<Listings>([]);
   const [notFound, setNotFound] = useState(false);
@@ -230,6 +233,39 @@ export default function CommunityScreen() {
     [isMobile, windowWidth, windowHeight],
   );
 
+  // Mirrors a "listing"-kind previewTarget into this page's own URL (via
+  // `preview`, a plain query param - see useLocalSearchParams above) so
+  // Back after handleOpenPreviewDetail's router.push lands on a URL the
+  // restore effect below can resolve, instead of a bare /{slug} with no
+  // memory of what was open. setParams, not push/replace - opening/closing
+  // a preview must not itself grow the browser history stack, only the
+  // eventual push to /location/[id] should. Every previewTarget set/clear
+  // in this file goes through this instead of setPreviewTarget directly,
+  // except handleOpenPreviewDetail's own setPreviewTarget(null) - that one
+  // deliberately leaves the param in place, since the URL it's about to
+  // push past is exactly what Back should return to.
+  const updatePreviewTarget = useCallback((target: MapPreviewTarget | null) => {
+    setPreviewTarget(target);
+    router.setParams({ preview: target?.kind === "listing" ? target.listing.id : undefined });
+  }, []);
+
+  // Restores a preview carried over via the `preview` URL param (back/
+  // forward navigation, or a fresh load of a URL that already has one) -
+  // waits on `listings` actually loading first, since the param is useless
+  // until there's data to resolve it against. Only ever attempted once per
+  // mount: re-running on every later `listings` change (e.g. refresh()
+  // after a vote) would risk re-opening a since-closed preview if the
+  // param hadn't cleared yet.
+  const restoredPreviewRef = useRef(false);
+  useEffect(() => {
+    if (restoredPreviewRef.current || !previewParam || listings.length === 0) return;
+    restoredPreviewRef.current = true;
+    const match = listings.find((l) => l.id === previewParam);
+    if (!match) return;
+    setPreviewTarget({ kind: "listing", listing: match });
+    panToMobileOverlay(match.location.lat, match.location.lng);
+  }, [previewParam, listings, panToMobileOverlay]);
+
   const handleMarkerPress = useCallback(
     (marker: MapListing, kind: MarkerKind) => {
       // Only one docked/floating thing at a time (see ModeratePanel's own
@@ -251,7 +287,7 @@ export default function CommunityScreen() {
         const found = searchResultsRef.current.find((r) => r.id === marker.id);
         if (!found) return;
         const matched = listingsRef.current.find((l) => l.location.placeId === found.id);
-        setPreviewTarget(matched ? { kind: "listing", listing: matched } : { kind: "unsaved", result: found });
+        updatePreviewTarget(matched ? { kind: "listing", listing: matched } : { kind: "unsaved", result: found });
         if (isMobile) {
           panToMobileOverlay(found.lat, found.lng);
         } else {
@@ -260,10 +296,10 @@ export default function CommunityScreen() {
         return;
       }
       const listing = listingsRef.current.find((l) => l.id === marker.id);
-      setPreviewTarget(listing ? { kind: "listing", listing } : null);
+      updatePreviewTarget(listing ? { kind: "listing", listing } : null);
       if (listing) panToMobileOverlay(listing.location.lat, listing.location.lng);
     },
-    [isMobile, panToMobileOverlay],
+    [isMobile, panToMobileOverlay, updatePreviewTarget],
   );
 
   // The preview's name/photo/address/comment-count calls this to promote
@@ -304,19 +340,19 @@ export default function CommunityScreen() {
   // above - just closes previewTarget instead of searchResultPreview.
   const handlePreviewAdded = useCallback(
     (listing: Listing) => {
-      setPreviewTarget(null);
+      updatePreviewTarget(null);
       refresh();
       router.push(`/location/${listing.location.id}`);
     },
-    [refresh],
+    [refresh, updatePreviewTarget],
   );
 
   const openModerate = useCallback(() => {
     setSearchResultPreview(null);
-    setPreviewTarget(null);
+    updatePreviewTarget(null);
     setSidebarOpen(false);
     setModerateOpen(true);
-  }, []);
+  }, [updatePreviewTarget]);
 
   const handleMapPress = useCallback((coords: { lat: number; lng: number }, placeId?: string) => {
     setPickingOnMap(false);
@@ -328,9 +364,9 @@ export default function CommunityScreen() {
   // MapView's selectedListingId prop above), so clearing both
   // unconditionally is safe.
   const handleBackgroundClick = useCallback(() => {
-    setPreviewTarget(null);
+    updatePreviewTarget(null);
     setSearchResultPreview(null);
-  }, []);
+  }, [updatePreviewTarget]);
 
   // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
   // resolves it and opens the same preview overlay a marker click would
@@ -347,7 +383,7 @@ export default function CommunityScreen() {
         setModerateOpen(false);
         setSearchResultPreview(null);
         const matched = listingsRef.current.find((l) => l.location.placeId === placeId);
-        setPreviewTarget(
+        updatePreviewTarget(
           matched
             ? { kind: "listing", listing: matched }
             : { kind: "unsaved", result: { id: placeId, name: details.name, address: details.address, lat: details.lat, lng: details.lng } },
@@ -355,7 +391,7 @@ export default function CommunityScreen() {
         panToMobileOverlay(details.lat, details.lng);
       });
     },
-    [panToMobileOverlay],
+    [panToMobileOverlay, updatePreviewTarget],
   );
 
   // What lets this page and /search fluidly swap: editing the header's
@@ -426,7 +462,7 @@ export default function CommunityScreen() {
           previewTarget={previewTarget}
           user={user}
           onOpenPreviewDetail={handleOpenPreviewDetail}
-          onClosePreview={() => setPreviewTarget(null)}
+          onClosePreview={() => updatePreviewTarget(null)}
           onAuthChange={handleAuthChange}
           communityId={community?.id}
           communityName={community?.name}

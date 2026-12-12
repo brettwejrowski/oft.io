@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import type { Me, PublicUser } from "@oft/api";
@@ -30,7 +30,10 @@ const DEBOUNCE_MS = 300;
 // change `query`, which re-resolves below. A single resolved Community
 // skips this page entirely via redirect below.
 export default function Search() {
-  const params = useLocalSearchParams<{ q?: string }>();
+  // `preview` reflects the open preview's identity in the URL (Fix 4, see
+  // updatePreviewTarget/the restore effect below) - a plain query param,
+  // coexisting with `q`.
+  const params = useLocalSearchParams<{ q?: string; preview?: string }>();
   const [query, setQuery] = useState(params.q ?? "");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -138,17 +141,43 @@ export default function Search() {
     return { lat, lng };
   }, [mapListings]);
 
+  // Mirrors the open preview's identity into this page's own URL (`preview`,
+  // see useLocalSearchParams above), same reasoning as [slug].tsx's
+  // identical helper - setParams (not push/replace) so open/close never
+  // grows history, and every previewTarget set/clear here goes through
+  // this except handleOpenPreviewDetail's own setPreviewTarget(null), which
+  // deliberately leaves the param in place for Back to land on.
+  const updatePreviewTarget = useCallback((target: MapPreviewTarget | null) => {
+    setPreviewTarget(target);
+    router.setParams({ preview: target?.kind === "listing" ? target.listing.id : undefined });
+  }, []);
+
+  // Restores a preview carried over via the `preview` URL param - see
+  // [slug].tsx's identical effect. Waits on `result?.listings` actually
+  // loading, and only ever runs once per mount.
+  const restoredPreviewRef = useRef(false);
+  useEffect(() => {
+    if (restoredPreviewRef.current || !params.preview || !result?.listings.length) return;
+    restoredPreviewRef.current = true;
+    const match = result.listings.find((l) => l.id === params.preview);
+    if (!match) return;
+    setPreviewTarget({ kind: "listing", listing: match });
+    if (isMobile) {
+      setPanTo({ lat: match.location.lat, lng: match.location.lng, anchorPx: mobileOverlayAnchorPx(windowWidth, windowHeight) });
+    }
+  }, [params.preview, result, isMobile, windowWidth, windowHeight]);
+
   const handleMarkerPress = useCallback(
     (mapListing: MapListing) => {
       const found = result?.listings.find((l) => l.id === mapListing.id) ?? null;
-      setPreviewTarget(found ? { kind: "listing", listing: found } : null);
+      updatePreviewTarget(found ? { kind: "listing", listing: found } : null);
       // Offset pan on open (see MapPreviewOverlay's mobile layout in
       // Map.web.tsx) - no-op on desktop.
       if (found && isMobile) {
         setPanTo({ lat: found.location.lat, lng: found.location.lng, anchorPx: mobileOverlayAnchorPx(windowWidth, windowHeight) });
       }
     },
-    [result, isMobile, windowWidth, windowHeight],
+    [result, isMobile, windowWidth, windowHeight, updatePreviewTarget],
   );
 
   // Promotes previewTarget to the full /location page - this page's own
@@ -168,8 +197,8 @@ export default function Search() {
   // A blank-map click closes whatever preview is open - this page's own,
   // simpler equivalent of [slug].tsx's handleBackgroundClick.
   const handleBackgroundClick = useCallback(() => {
-    setPreviewTarget(null);
-  }, []);
+    updatePreviewTarget(null);
+  }, [updatePreviewTarget]);
 
   // A tap on a native Google Maps POI icon outside of "pick a spot" mode -
   // feeds the same pickedCoords the header's own "pick a spot on the map"
@@ -213,7 +242,7 @@ export default function Search() {
           previewTarget={previewTarget}
           user={user}
           onOpenPreviewDetail={handleOpenPreviewDetail}
-          onClosePreview={() => setPreviewTarget(null)}
+          onClosePreview={() => updatePreviewTarget(null)}
           onAuthChange={handleAuthChange}
         />
       </View>
