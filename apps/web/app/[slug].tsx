@@ -217,6 +217,11 @@ export default function CommunityScreen() {
   listingsRef.current = listings;
   const searchResultsRef = useRef(searchResults);
   searchResultsRef.current = searchResults;
+  // Mirrors previewTarget for the restore effect below, which needs the
+  // latest "is anything currently open" value without re-running every time
+  // previewTarget itself changes (see that effect's comment).
+  const previewTargetRef = useRef(previewTarget);
+  previewTargetRef.current = previewTarget;
 
   // Fires wherever previewTarget first gets set (handleMarkerPress's
   // direct-marker branch, handlePlaceClick) and at the point
@@ -252,14 +257,25 @@ export default function CommunityScreen() {
   // Restores a preview carried over via the `preview` URL param (back/
   // forward navigation, or a fresh load of a URL that already has one) -
   // waits on `listings` actually loading first, since the param is useless
-  // until there's data to resolve it against. Only ever attempted once per
-  // mount: re-running on every later `listings` change (e.g. refresh()
-  // after a vote) would risk re-opening a since-closed preview if the
-  // param hadn't cleared yet.
-  const restoredPreviewRef = useRef(false);
+  // until there's data to resolve it against. Gated on previewTarget
+  // already being null (via the ref above, not a dependency - see below),
+  // not on a one-shot-per-mount flag: `previewParam` also changes on every
+  // ordinary updatePreviewTarget call (every marker click sets it too), and
+  // the [slug]/search screens are kept mounted by the Stack across a push
+  // to /location/[id] and back, so a one-shot ref would get permanently
+  // consumed by the first ordinary click rather than a real restore - then
+  // silently no-op on the Back navigation that actually needs it.
+  // previewTarget and the `preview` param are otherwise always kept in
+  // sync by updatePreviewTarget, except for the deliberate gap
+  // handleOpenPreviewDetail leaves open (previewTarget cleared, param left
+  // in the URL for Back to land on) - so "previewTarget is null while the
+  // param is still truthy" only ever means "there's a restore to do here",
+  // never an ordinary open/close or an unrelated listings refresh.
+  // previewTarget itself is deliberately NOT a dependency: it's read via
+  // the ref so this doesn't re-run (and immediately re-open) the instant
+  // handleOpenPreviewDetail clears it to push to the detail page.
   useEffect(() => {
-    if (restoredPreviewRef.current || !previewParam || listings.length === 0) return;
-    restoredPreviewRef.current = true;
+    if (previewTargetRef.current !== null || !previewParam || listings.length === 0) return;
     const match = listings.find((l) => l.id === previewParam);
     if (!match) return;
     setPreviewTarget({ kind: "listing", listing: match });
