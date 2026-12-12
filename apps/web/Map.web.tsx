@@ -21,6 +21,12 @@ import { colors, fonts, radius, spacing } from "./theme";
 // old ListingDetail panelMobile's identical MOBILE_MARGIN.
 const MOBILE_PREVIEW_MARGIN = 20;
 
+// Mobile-only caret below the preview card (Fix 2) - a rotated square half
+// hidden behind the card's own opaque background, half poking out below it
+// as a triangle tip, standing in for the tail Google's InfoWindow draws
+// for free on desktop.
+const MOBILE_PREVIEW_CARET_SIZE = 14;
+
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
 // AdvancedMarkerElement (which is what lets a marker be real DOM, and so
@@ -642,6 +648,30 @@ function MapBoundsReporter({ onBoundsChanged }: { onBoundsChanged: MapViewProps[
   return null;
 }
 
+// Closes an open preview on a genuine user-drag of the map, same as a
+// blank-background click already does (see GoogleMap's onClick below) -
+// "dragstart" specifically, not "idle"/"bounds_changed"/"center_changed",
+// because it only fires for an actual user-initiated drag gesture, never
+// for this file's own programmatic map.panTo()/fitBounds() calls
+// (panToWithAnchor, MapPanController above) - confirmed against Google's
+// own Map class reference docs, which describe dragstart/drag/dragend as
+// firing only "when the user starts/drags/stops dragging the map," unlike
+// idle/bounds_changed/center_changed which fire for both user and
+// programmatic movement. Without that distinction, opening the overlay
+// (which pans the map to tuck the marker behind it) would immediately
+// close the very thing it just opened.
+function MapDragController({ onBackgroundClick }: { onBackgroundClick: MapViewProps["onBackgroundClick"] }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+    const listener = map.addListener("dragstart", () => onBackgroundClick?.());
+    return () => listener.remove();
+  }, [map, onBackgroundClick]);
+
+  return null;
+}
+
 export default function MapView({
   listings,
   googleResults,
@@ -752,6 +782,11 @@ export default function MapView({
         >
           <MapPanController panTo={panTo} />
           <MapBoundsReporter onBoundsChanged={onBoundsChanged} />
+          {/* Matches the onClick handler's own `interactive` gating above -
+              the home page's decorative backdrop map is never draggable in
+              the first place (gestureHandling="none"), so it has nothing
+              to close. */}
+          {interactive && <MapDragController onBackgroundClick={onBackgroundClick} />}
           <ClusteredMarkers
             listings={listings}
             kind="submitted"
@@ -827,19 +862,31 @@ export default function MapView({
           column underneath stays visible below the card instead of the
           card covering it. */}
       {previewTarget && isMobile && (
-        <View style={styles.mobilePreviewCard}>
-          <MapPreviewOverlay
-            target={previewTarget}
-            user={user ?? null}
-            onOpenDetail={() => onOpenPreviewDetail?.()}
-            onClose={() => onClosePreview?.()}
-            onAuthChange={(u) => onAuthChange?.(u)}
-            communityId={communityId}
-            communityName={communityName}
-            onAdded={onPreviewAdded}
-            mobile
-          />
-        </View>
+        <>
+          {/* Painted before the card below, not after - the card's own
+              opaque background then covers this diamond's top half,
+              leaving only its bottom half visible as a downward-pointing
+              tip just under the card. Centered the same way the card
+              itself is (symmetric left/right: 0 - see mobilePreviewCard's
+              own left/right), which is also mobileOverlayAnchorPx's own x,
+              so the tip lands on the anchored marker. */}
+          <View style={styles.mobilePreviewCaretWrap}>
+            <View style={styles.mobilePreviewCaret} />
+          </View>
+          <View style={styles.mobilePreviewCard}>
+            <MapPreviewOverlay
+              target={previewTarget}
+              user={user ?? null}
+              onOpenDetail={() => onOpenPreviewDetail?.()}
+              onClose={() => onClosePreview?.()}
+              onAuthChange={(u) => onAuthChange?.(u)}
+              communityId={communityId}
+              communityName={communityName}
+              onAdded={onPreviewAdded}
+              mobile
+            />
+          </View>
+        </>
       )}
     </View>
   );
@@ -851,14 +898,16 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   // Mobile-width tier-1 preview card (see the `isMobile` branch above) -
-  // margin on the sides like the old ListingDetail panelMobile, but
-  // content-sized height (no top/height set) rather than that panel's
-  // full-height flex, anchored low so the FAB column stays visible below
-  // it per the wireframe.
+  // margin on all sides like the old ListingDetail panelMobile, now a real
+  // top-to-bottom-clearance height (not content-sized) so there's room for
+  // a comment preview without the card constantly resizing - anchored low
+  // at the bottom so the FAB column stays visible below it per the
+  // wireframe.
   mobilePreviewCard: {
     position: "absolute",
     left: MOBILE_PREVIEW_MARGIN,
     right: MOBILE_PREVIEW_MARGIN,
+    top: MOBILE_PREVIEW_MARGIN,
     bottom: MOBILE_OVERLAY_BOTTOM_CLEARANCE,
     backgroundColor: colors.surfaceCard,
     borderRadius: radius.card,
@@ -870,5 +919,28 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
     padding: spacing.md,
+  },
+  // Full-width + alignItems: "center" rather than left:"50%"/negative
+  // margin - centers the caret below on the same line mobilePreviewCard's
+  // own symmetric left/right margins center it on, with no percentage/
+  // margin math to keep in sync if either card's margin ever changes.
+  mobilePreviewCaretWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: MOBILE_OVERLAY_BOTTOM_CLEARANCE - MOBILE_PREVIEW_CARET_SIZE / 2,
+    alignItems: "center",
+  },
+  // A square rotated 45deg, centered on the card's own bottom edge (see
+  // mobilePreviewCaretWrap's `bottom` above) - half tucked behind the
+  // card (hidden by its opaque background, painted after this in the JSX
+  // above), half exposed below as the visible downward-pointing tip.
+  mobilePreviewCaret: {
+    width: MOBILE_PREVIEW_CARET_SIZE,
+    height: MOBILE_PREVIEW_CARET_SIZE,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    transform: [{ rotate: "45deg" }],
   },
 });
