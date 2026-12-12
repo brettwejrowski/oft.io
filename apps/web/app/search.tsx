@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import type { Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
@@ -167,7 +167,16 @@ export default function Search() {
   // would get permanently consumed by the first ordinary click rather than
   // a real restore - then silently no-op on the Back navigation that
   // actually needs it.
-  useEffect(() => {
+  //
+  // useFocusEffect, not plain useEffect - see [slug].tsx's identical
+  // comment: handleOpenPreviewDetail leaves `params.preview` unchanged
+  // across the push-to-/location/[id]-then-Back round trip, so a
+  // dependency-array effect never re-runs on that Back (its deps never
+  // actually change value). useFocusEffect also fires on the 'focus' event
+  // React Navigation raises when the pushed screen is popped back to this
+  // one, regardless of whether that pop came from an in-app router.back()
+  // or a raw browser/OS Back.
+  const restorePreviewFromParam = useCallback(() => {
     if (previewTargetRef.current !== null || !params.preview || !result?.listings.length) return;
     const match = result.listings.find((l) => l.id === params.preview);
     if (!match) return;
@@ -176,6 +185,7 @@ export default function Search() {
       setPanTo({ lat: match.location.lat, lng: match.location.lng, anchorPx: mobileOverlayAnchorPx(windowWidth, windowHeight) });
     }
   }, [params.preview, result, isMobile, windowWidth, windowHeight]);
+  useFocusEffect(restorePreviewFromParam);
 
   const handleMarkerPress = useCallback(
     (mapListing: MapListing) => {

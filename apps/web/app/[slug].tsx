@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, Pressable, View, useWindowDimensions } from "react-native";
 import type { Me, PublicUser } from "@oft/api";
 import { trpc } from "../trpc";
@@ -274,13 +274,35 @@ export default function CommunityScreen() {
   // previewTarget itself is deliberately NOT a dependency: it's read via
   // the ref so this doesn't re-run (and immediately re-open) the instant
   // handleOpenPreviewDetail clears it to push to the detail page.
-  useEffect(() => {
+  //
+  // useFocusEffect, not plain useEffect: handleOpenPreviewDetail leaves
+  // `previewParam` unchanged (it was already set before the push, and
+  // Back doesn't clear it) - so on the push-to-/location/[id]-then-Back
+  // round trip, `previewParam` is the exact same string the whole time.
+  // A dependency-array effect never re-runs when none of its deps actually
+  // change value, so a plain useEffect here silently never fires on that
+  // Back (confirmed: zero tRPC calls after a raw browser Back on this
+  // transition, i.e. this screen's effects never re-ran at all). React
+  // Navigation's Stack keeps this screen mounted across that push/pop, but
+  // it does fire a 'focus' event when the pushed screen is popped and this
+  // one becomes active again - true regardless of whether the browser's
+  // Back came from an in-app router.back() or a raw browser/OS back
+  // (expo-router's web history adapter funnels both through the same
+  // popstate -> navigation-state dispatch, which is what raises focus/blur).
+  // useFocusEffect re-invokes this callback on that focus event even though
+  // none of its own dependencies changed, which is exactly what's needed
+  // here. It also re-invokes it whenever the memoized callback's identity
+  // changes while already focused (same as a plain effect would), which
+  // covers the fresh-load case where `listings` arrives after this screen
+  // is already mounted and focused.
+  const restorePreviewFromParam = useCallback(() => {
     if (previewTargetRef.current !== null || !previewParam || listings.length === 0) return;
     const match = listings.find((l) => l.id === previewParam);
     if (!match) return;
     setPreviewTarget({ kind: "listing", listing: match });
     panToMobileOverlay(match.location.lat, match.location.lng);
   }, [previewParam, listings, panToMobileOverlay]);
+  useFocusEffect(restorePreviewFromParam);
 
   const handleMarkerPress = useCallback(
     (marker: MapListing, kind: MarkerKind) => {
